@@ -1,4 +1,4 @@
-LuCI status page: editable DHCPv4 hostnames and CPU/PON temperature.
+LuCI status page: editable DHCPv4 hostnames, temperature, architecture and PPE.
 
 DHCPv4 hostnames: a pencil next to each DHCPv4 lease hostname sets a display
 name keyed by MAC (stored in /etc/config/device_aliases, kept across
@@ -8,17 +8,20 @@ only the "Unsaved Changes" indicator in the header is updated, and the usual
 Save & Apply applies it. DHCPv6 leases are left as upstream.
 Based on 1018ji/build-ponwrt-xg-040g-md patches/feeds/luci/100-...
 
-Temperature: a "Temperature" row on the System box, "CPU: x °C, PON: y °C".
-CPU comes from the cpu-thermal zone in /sys/class/thermal; PON from
-`ponctl --device <pon.@xpon[0].device> status --json`
-(frontend.temperature_celsius). A value that cannot be read is left out, and
-the row disappears when neither can be read.
+System box additions (a value that cannot be read is left out):
+ - Temperature: "CPU: x °C, PON: y °C". CPU is the cpu-thermal zone in
+   /sys/class/thermal; PON is `ponctl --device <pon.@xpon[0].device> status
+   --json` (frontend.temperature_celsius).
+ - Architecture: the CPU model with the core count, "ARMv8 Processor rev 4
+   (v8l) x 4". The model needs the arm64 cpuinfo kernel patch.
+ - PPE flow table (bound/total): "PPE0: b/t, PPE1: b/t[, DRAM: b/t]", from
+   /usr/libexec/luci-ppe-summary which reads /sys/kernel/debug/ppe/entries.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index f993871a..0b4a47f9 100644
+index f993871a..5f75b23e 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -16801,3 +16801,79 @@ msgstr "… 及另外 %d 个。"
+@@ -16801,3 +16801,83 @@ msgstr "… 及另外 %d 个。"
  
  #~ msgid "Set Static"
  #~ msgstr "设为静态"
@@ -98,6 +101,10 @@ index f993871a..0b4a47f9 100644
 +#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +msgid "Temperature"
 +msgstr "温度"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++msgid "PPE flow table (bound/total)"
++msgstr "PPE 流表（已绑定/总条目数）"
 diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
 index 0269fc72..1afe6dba 100644
 --- a/modules/luci-mod-status/Makefile
@@ -640,10 +647,10 @@ index 00000000..63f34424
 +	clearName(mac, baseline) { return saveName(mac, '', baseline); }
 +});
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-index 3a2d2f1f..322b7e99 100644
+index 3a2d2f1f..206c65cc 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-@@ -25,6 +25,53 @@ var callSystemInfo = rpc.declare({
+@@ -25,6 +25,71 @@ var callSystemInfo = rpc.declare({
  	method: 'info'
  });
  
@@ -688,6 +695,24 @@ index 3a2d2f1f..322b7e99 100644
 +	});
 +}
 +
++// Number of online CPU cores, from /proc/cpuinfo
++function readCpuCores() {
++	return L.resolveDefault(fs.read('/proc/cpuinfo'), '').then(function(text) {
++		var cores = String(text).split('\n').filter(function(line) {
++			return /^processor\s*:/.test(line);
++		}).length;
++
++		return cores || null;
++	});
++}
++
++// "PPE0: bound/total, PPE1: bound/total[, DRAM: bound/total]", empty without PPE
++function readPpeSummary() {
++	return L.resolveDefault(fs.exec_direct('/usr/libexec/luci-ppe-summary'), '').then(function(text) {
++		return String(text || '').trim();
++	});
++}
++
 +function loadTemperatures() {
 +	return L.resolveDefault(uci.load('pon'), null).then(function() {
 +		return Promise.all([ readCpuTemp(), readPonTemp() ]);
@@ -697,27 +722,40 @@ index 3a2d2f1f..322b7e99 100644
  return baseclass.extend({
  	title: _('System'),
  
-@@ -34,7 +81,8 @@ return baseclass.extend({
+@@ -34,7 +99,10 @@ return baseclass.extend({
  			L.resolveDefault(callSystemInfo(), {}),
  			L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
  			L.resolveDefault(callGetUnixtime(), 0),
 -			uci.load('system')
 +			uci.load('system'),
-+			L.resolveDefault(loadTemperatures(), [])
++			L.resolveDefault(loadTemperatures(), []),
++			L.resolveDefault(readCpuCores(), null),
++			L.resolveDefault(readPpeSummary(), '')
  		]);
  	},
  
-@@ -42,7 +90,8 @@ return baseclass.extend({
+@@ -42,7 +110,10 @@ return baseclass.extend({
  		var boardinfo   = data[0],
  		    systeminfo  = data[1],
  		    luciversion = data[2],
 -		    unixtime    = data[3];
 +		    unixtime    = data[3],
-+		    temps       = data[5];
++		    temps       = data[5],
++		    cores       = data[6],
++		    ppe         = data[7];
  
  		luciversion = luciversion.branch + ' ' + luciversion.revision;
  
-@@ -78,6 +127,15 @@ return baseclass.extend({
+@@ -65,7 +136,7 @@ return baseclass.extend({
+ 		var fields = [
+ 			_('Hostname'),         boardinfo.hostname,
+ 			_('Model'),            boardinfo.model,
+-			_('Architecture'),     boardinfo.system,
++			_('Architecture'),     (boardinfo.system && cores) ? '%s x %d'.format(boardinfo.system, cores) : boardinfo.system,
+ 			_('Target Platform'),  (L.isObject(boardinfo.release) ? boardinfo.release.target : ''),
+ 			_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),
+ 			_('Kernel Version'),   boardinfo.kernel,
+@@ -78,6 +149,18 @@ return baseclass.extend({
  			) : null
  		];
  
@@ -729,6 +767,9 @@ index 3a2d2f1f..322b7e99 100644
 +
 +		if (temperature)
 +			fields.push(_('Temperature'), temperature);
++
++		if (ppe)
++			fields.push(_('PPE flow table (bound/total)'), ppe);
 +
  		var table = E('table', { 'class': 'table' });
  
@@ -784,20 +825,59 @@ index 00000000..82fc2817
 +++ b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-device-aliases
 @@ -0,0 +1 @@
 +/etc/config/device_aliases
+diff --git a/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
+new file mode 100755
+index 00000000..dd95a830
+--- /dev/null
++++ b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
+@@ -0,0 +1,31 @@
++#!/bin/sh
++# Summarise the Airoha PPE flow table as "PPE0: bound/total, PPE1: ..., DRAM: ...".
++# Prints nothing when the table is not available (no PPE, debugfs not mounted).
++entries=/sys/kernel/debug/ppe/entries
++
++[ -r "$entries" ] || exit 0
++
++awk '
++	function hex(s,   i, n) {
++		n = 0
++		s = tolower(s)
++		for (i = 1; i <= length(s); i++)
++			n = n * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1
++		return n
++	}
++	function seg(name, e) {
++		return sprintf("%s: %d/%d", name, b[e], t[e])
++	}
++	# Lines are "<hex index> <state> <type> ..."; indexes below 8192 belong to
++	# PPE0, below 16384 to PPE1 and the rest to the shared DRAM table.
++	/^[0-9a-fA-F]+ / && ($3 == "IPv4" || $3 == "IPv6") {
++		i = hex($1)
++		e = (i < 8192) ? 0 : (i < 16384) ? 1 : 2
++		t[e]++
++		if ($2 == "BND") b[e]++
++	}
++	END {
++		printf("%s, %s", seg("PPE0", 0), seg("PPE1", 1))
++		if (t[2]) printf(", %s", seg("DRAM", 2))
++	}
++' "$entries" 2>/dev/null
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index b3f2cefb..3799eb14 100644
+index b3f2cefb..41cf41e4 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-@@ -2,20 +2,25 @@
+@@ -2,20 +2,27 @@
  	"luci-mod-status-index": {
  		"description": "Grant access to main status display",
  		"read": {
 +			"uci": [ "device_aliases", "pon" ],
  			"file": {
  				"/etc/board.json": [ "read" ],
++				"/proc/cpuinfo": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/type": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/temp": [ "read" ],
 +				"/usr/sbin/ponctl --device * status --json": [ "exec" ],
++				"/usr/libexec/luci-ppe-summary": [ "exec" ],
  				"/proc/sys/net/netfilter/nf_conntrack_count": [ "read" ],
  				"/proc/sys/net/netfilter/nf_conntrack_max": [ "read" ],
  				"/www/luci-static/resources/view/status/include": [ "list" ]
