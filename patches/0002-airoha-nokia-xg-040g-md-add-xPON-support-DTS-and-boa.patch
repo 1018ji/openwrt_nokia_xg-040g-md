@@ -1,4 +1,4 @@
-From cb34055c6594d2cb0cf56ff57ae09ca0640e2d54 Mon Sep 17 00:00:00 2001
+From 30f885b107490065d7fba944c8da1d941c8cb236 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 16:13:37 +0800
 Subject: [PATCH] airoha: nokia xg-040g-md: add xPON support (DTS and board)
@@ -15,9 +15,8 @@ The stock-layout MD profile and DTS are dropped (no PON calibration cells).
  .../airoha/dts/an7581-nokia_xg-040g-md.dts    |  9 ---
  target/linux/airoha/dts/an7581.dtsi           | 20 ++++++
  .../dts/an758x-nokia_xg-040g-ubi-parts.dtsi   | 19 +++++-
- target/linux/airoha/image/Makefile            |  4 ++
- target/linux/airoha/image/an7581.mk           | 17 +----
- 9 files changed, 170 insertions(+), 28 deletions(-)
+ target/linux/airoha/image/an7581.mk           | 16 +----
+ 8 files changed, 165 insertions(+), 28 deletions(-)
  create mode 100755 target/linux/airoha/base-files/etc/board.d/03_pon_data
  delete mode 100644 target/linux/airoha/dts/an7581-nokia_xg-040g-md.dts
 
@@ -319,33 +318,17 @@ index 7a726322a5..9283b491da 100644
  					macaddr_factory_3e: macaddr@3e {
  						compatible = "mac-base";
  						reg = <0x3e 0x6>;
-diff --git a/target/linux/airoha/image/Makefile b/target/linux/airoha/image/Makefile
-index 52fcaaad54..13ee03f027 100644
---- a/target/linux/airoha/image/Makefile
-+++ b/target/linux/airoha/image/Makefile
-@@ -5,6 +5,10 @@ loadaddr-$(CONFIG_TARGET_airoha_an7581) := 0x80200000
- loadaddr-$(CONFIG_TARGET_airoha_an7583) := 0x80200000
- loadaddr-$(CONFIG_TARGET_airoha_en7523) := 0x80200000
- 
-+AIROHA_USB_STORAGE_PACKAGES := \
-+  block-mount kmod-usb-storage kmod-usb-storage-uas \
-+  kmod-fs-ext4 kmod-fs-vfat kmod-fs-exfat
-+
- # default all platform image(fit) build
- define Device/Default
-   PROFILES = Default $$(DEVICE_NAME)
 diff --git a/target/linux/airoha/image/an7581.mk b/target/linux/airoha/image/an7581.mk
-index 14c723900d..1a944599bc 100644
+index 14c723900d..d2138210aa 100644
 --- a/target/linux/airoha/image/an7581.mk
 +++ b/target/linux/airoha/image/an7581.mk
-@@ -159,22 +159,11 @@ define Device/nokia_xg-040g-md-common
+@@ -159,22 +159,10 @@ define Device/nokia_xg-040g-md-common
    UBINIZE_OPTS := -E 5
    DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-leds-gpio \
  	kmod-phy-airoha-en8811h kmod-regulator-userspace-consumer \
 -	kmod-usb-ledtrig-usbport kmod-usb3
 +	kmod-usb-ledtrig-usbport kmod-usb3 kmod-airoha-en7572 \
-+	kmod-airoha-xpon airoha-ponctl airoha-pond \
-+	$(AIROHA_USB_STORAGE_PACKAGES)
++	kmod-airoha-xpon airoha-ponctl airoha-pond
  endef
  
 -define Device/nokia_xg-040g-md

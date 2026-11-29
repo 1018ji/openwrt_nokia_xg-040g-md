@@ -68,6 +68,7 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
 
 - The stock-layout `nokia_xg-040g-md` profile (no PON calibration cells) and PonWrt's
   `md-ubi-usb-sfp` variant (USB 3.0 SerDes as a 5th 2.5G port).
+- USB storage support (block-mount, usb-storage, ext4/vfat/exfat); the USB 3.0 host itself stays.
 - From PonWrt: `980-revert-fraglist-gro-by-default`, `999-mt7530-trap-frames-to-conduit`
   (not PON-specific) and the removal of `linux,usable-memory-range`.
 - From openwrt-sonic-fullcone: its LuCI, fw3 and iptables patches.
