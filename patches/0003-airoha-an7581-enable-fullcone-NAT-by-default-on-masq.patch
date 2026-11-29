@@ -1,4 +1,4 @@
-From 19fd8280e329051e48113b9116f68089574bb64e Mon Sep 17 00:00:00 2001
+From 8dfc578eea8a1682fd907c808e737d99e95c2458 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 20:18:42 +0800
 Subject: [PATCH] airoha: an7581: enable fullcone NAT by default on
@@ -9,9 +9,9 @@ by scripts/prepare.sh from the pinned openwrt-sonic-fullcone commit. This
 patch only fixes libnftnl's autotools regeneration (its Makefile.am is
 patched) and flips the default on for zones that masquerade.
 ---
- package/libs/libnftnl/Makefile                         |  2 ++
- .../an7581/base-files/etc/uci-defaults/99-fullcone     | 10 ++++++++++
- 2 files changed, 12 insertions(+)
+ package/libs/libnftnl/Makefile                    |  2 ++
+ .../base-files/etc/uci-defaults/99-fullcone       | 15 +++++++++++++++
+ 2 files changed, 17 insertions(+)
  create mode 100755 target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
 
 diff --git a/package/libs/libnftnl/Makefile b/package/libs/libnftnl/Makefile
@@ -29,17 +29,22 @@ index d1f162b499..093c086b15 100644
  
 diff --git a/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
 new file mode 100755
-index 0000000000..f81f6ee398
+index 0000000000..bcdce2a1ce
 --- /dev/null
 +++ b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,15 @@
 +#!/bin/sh
-+# Enable SONiC-style fullcone NAT on the wan zone(s) by default (first boot only).
-+uci -q get firewall.@defaults[0] >/dev/null || exit 0
++# First boot: enable fullcone NAT globally and on every masquerading zone.
++. /lib/functions.sh
 +
-+uci -q set firewall.@defaults[0].fullcone='1'
-+for z in $(uci -q show firewall | sed -n "s/^\(firewall\.[^.=]*\)\.masq='1'$/\1/p"); do
-+	uci -q set "$z.fullcone"='1'
-+done
++enable_zone_fullcone() {
++	local zone="$1" masq
++	config_get_bool masq "$zone" masq 0
++	[ "$masq" = 1 ] && uci -q set "firewall.$zone.fullcone=1"
++}
++
++config_load firewall
++uci -q set firewall.@defaults[0].fullcone=1
++config_foreach enable_zone_fullcone zone
 +uci -q commit firewall
 +exit 0

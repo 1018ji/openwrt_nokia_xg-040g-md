@@ -1,4 +1,4 @@
-From 5e9119cd7fafa00ea09ab8bf3738021e623f2668 Mon Sep 17 00:00:00 2001
+From b1c8eb6674f7ceb039f91082bb4b717223be134f Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 21:36:28 +0800
 Subject: [PATCH] airoha: an7581: China defaults and conntrack limit

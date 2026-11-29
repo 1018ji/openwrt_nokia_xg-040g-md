@@ -1,6 +1,6 @@
 name: Build Nokia XG-040G-MD
 
-run-name: Build XG-040G-MD (release=${{ inputs.release || false }}, cache=${{ inputs.cache || false }})
+run-name: Build XG-040G-MD (release=${{ inputs.release }}, cache=${{ inputs.cache }})
 
 on:
   workflow_dispatch:
@@ -39,12 +39,36 @@ jobs:
     timeout-minutes: 360
     outputs:
       version: ${{ steps.ver.outputs.version }}
+    env:
+      # Cache layers, most to least stable. Each is keyed only on what it depends on,
+      # so changing patches/ or config/ keeps the lower layers and ccache covers the rest.
+      #   dl         source tarballs         <- versions.lock
+      #   toolchain  host tools + gcc/libc   <- UPSTREAM_COMMIT
+      #   hostpkg    rust/host and the like  <- UPSTREAM_COMMIT + packages feed
+      #   ccache     compiled objects        <- content addressed, refreshed every run
+      DL_PATHS: openwrt/dl
+      TOOLCHAIN_PATHS: |
+        openwrt/staging_dir/host
+        openwrt/staging_dir/toolchain-*
+        openwrt/build_dir/host
+        openwrt/build_dir/toolchain-*
+      HOSTPKG_PATHS: |
+        openwrt/staging_dir/hostpkg
+        openwrt/build_dir/hostpkg
+      CCACHE_PATHS: openwrt/.ccache
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compute version (YYYYMMDD.commit)
+      - name: Compute version (YYYYMMDD.commit) and cache keys
         id: ver
-        run: echo "version=$(date -u +%Y%m%d).${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: |
+          . ./versions.lock
+          {
+            echo "version=$(date -u +%Y%m%d).${GITHUB_SHA::7}"
+            echo "k_dl=dl-$(sha256sum versions.lock | cut -c1-16)"
+            echo "k_toolchain=toolchain-${UPSTREAM_COMMIT:0:12}"
+            echo "k_hostpkg=hostpkg-${UPSTREAM_COMMIT:0:12}-${PACKAGES_FEED_COMMIT:0:12}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Free build space
         run: |
@@ -67,33 +91,17 @@ jobs:
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
             uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
 
-      - name: Prepare source (pinned upstream + patches)
+      - name: Prepare source (pinned upstream + patches + feeds list)
         run: scripts/prepare.sh "$GITHUB_WORKSPACE/openwrt"
 
-      # Cache layers, from most to least stable. Each layer is keyed only on what
-      # it depends on, so a change in patches/ or config/ leaves the lower layers
-      # intact and ccache covers recompilation of whatever did change.
-      #   dl         source tarballs         <- versions.lock
-      #   toolchain  host tools + gcc/libc   <- UPSTREAM_COMMIT only
-      #   hostpkg    rust/host and the like  <- UPSTREAM_COMMIT + feed pins
-      #   ccache     compiled objects        <- content addressed, always refreshed
-      - name: Cache keys
-        id: keys
-        run: |
-          . ./versions.lock
-          {
-            echo "dl=dl-$(sha256sum versions.lock | cut -c1-16)"
-            echo "toolchain=toolchain-${UPSTREAM_COMMIT:0:12}"
-            echo "hostpkg=hostpkg-${UPSTREAM_COMMIT:0:12}-${PACKAGES_FEED_COMMIT:0:12}"
-          } >> "$GITHUB_OUTPUT"
-
+      # --- restore caches (an exact-key miss falls back to the newest older one) ---
       - name: Restore dl
         id: c-dl
         if: inputs.cache
         uses: actions/cache/restore@v4
         with:
-          path: openwrt/dl
-          key: ${{ steps.keys.outputs.dl }}
+          path: ${{ env.DL_PATHS }}
+          key: ${{ steps.ver.outputs.k_dl }}
           restore-keys: dl-
 
       - name: Restore toolchain
@@ -101,12 +109,8 @@ jobs:
         if: inputs.cache
         uses: actions/cache/restore@v4
         with:
-          path: |
-            openwrt/staging_dir/host
-            openwrt/staging_dir/toolchain-*
-            openwrt/build_dir/host
-            openwrt/build_dir/toolchain-*
-          key: ${{ steps.keys.outputs.toolchain }}
+          path: ${{ env.TOOLCHAIN_PATHS }}
+          key: ${{ steps.ver.outputs.k_toolchain }}
           restore-keys: toolchain-
 
       - name: Restore hostpkg
@@ -114,21 +118,19 @@ jobs:
         if: inputs.cache
         uses: actions/cache/restore@v4
         with:
-          path: |
-            openwrt/staging_dir/hostpkg
-            openwrt/build_dir/hostpkg
-          key: ${{ steps.keys.outputs.hostpkg }}
+          path: ${{ env.HOSTPKG_PATHS }}
+          key: ${{ steps.ver.outputs.k_hostpkg }}
           restore-keys: hostpkg-
 
       - name: Restore ccache
-        id: c-cc
         if: inputs.cache
         uses: actions/cache/restore@v4
         with:
-          path: openwrt/.ccache
+          path: ${{ env.CCACHE_PATHS }}
           key: ccache-${{ github.run_id }}
           restore-keys: ccache-
 
+      # --- configure and build, saving each layer as soon as it exists ---
       - name: Install feeds
         working-directory: openwrt
         run: |
@@ -139,7 +141,7 @@ jobs:
         working-directory: openwrt
         run: |
           cp ../config/xg-040g-md.config .config
-          [ "${{ inputs.cache }}" = true ] && printf 'CONFIG_CCACHE=y\n' >> .config
+          if [ "${{ inputs.cache }}" = true ]; then echo 'CONFIG_CCACHE=y' >> .config; fi
           make defconfig
           grep -E '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md.*=y' .config
 
@@ -151,8 +153,8 @@ jobs:
         if: always() && inputs.cache && steps.c-dl.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: openwrt/dl
-          key: ${{ steps.keys.outputs.dl }}
+          path: ${{ env.DL_PATHS }}
+          key: ${{ steps.ver.outputs.k_dl }}
 
       - name: Build host tools and toolchain
         working-directory: openwrt
@@ -162,12 +164,8 @@ jobs:
         if: inputs.cache && steps.c-tc.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: |
-            openwrt/staging_dir/host
-            openwrt/staging_dir/toolchain-*
-            openwrt/build_dir/host
-            openwrt/build_dir/toolchain-*
-          key: ${{ steps.keys.outputs.toolchain }}
+          path: ${{ env.TOOLCHAIN_PATHS }}
+          key: ${{ steps.ver.outputs.k_toolchain }}
 
       - name: Build host packages (rust)
         working-directory: openwrt
@@ -177,10 +175,8 @@ jobs:
         if: inputs.cache && steps.c-hp.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: |
-            openwrt/staging_dir/hostpkg
-            openwrt/build_dir/hostpkg
-          key: ${{ steps.keys.outputs.hostpkg }}
+          path: ${{ env.HOSTPKG_PATHS }}
+          key: ${{ steps.ver.outputs.k_hostpkg }}
 
       - name: Build
         working-directory: openwrt
@@ -192,17 +188,16 @@ jobs:
         if: always() && inputs.cache
         uses: actions/cache/save@v4
         with:
-          path: openwrt/.ccache
+          path: ${{ env.CCACHE_PATHS }}
           key: ccache-${{ github.run_id }}
 
-      - name: Collect images
+      - name: Collect images (each .itb with its own .sha256)
         run: |
           mkdir release
           cp -v openwrt/bin/targets/airoha/an7581/*nokia_xg-040g-md-ubi*.itb release/
           cd release
           ls ./*sysupgrade.itb   # fail if the firmware was not produced
           for f in *.itb; do sha256sum "$f" > "$f.sha256"; done
-          ls -l
 
       - uses: actions/upload-artifact@v4
         with:
@@ -220,6 +215,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.build.outputs.version }}
       KEEP: 5
     steps:
@@ -232,21 +228,18 @@ jobs:
 
       - name: Create GitHub release
         run: |
-          # a re-run of the same commit on the same day replaces its release
-          gh release delete "$VERSION" --cleanup-tag -y --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
           . ./versions.lock
+          notes="Nokia XG-040G-MD (UBI) with xPON support, built from OpenWrt ${UPSTREAM_COMMIT} + patches/ + openwrt-sonic-fullcone ${SONIC_FULLCONE_COMMIT:0:7}. Flashing may brick the device; back up the original flash first."
+          # re-running the same commit on the same day replaces its release
+          gh release delete "$VERSION" --cleanup-tag -y 2>/dev/null || true
           gh release create "$VERSION" release/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "XG-040G-MD $VERSION" \
-            --notes "Nokia XG-040G-MD (UBI) with xPON support, built from OpenWrt ${UPSTREAM_COMMIT} + patches/ + openwrt-sonic-fullcone ${SONIC_FULLCONE_COMMIT:0:7}. Flashing may brick the device; back up the original flash first."
+            --target "$GITHUB_SHA" --title "XG-040G-MD $VERSION" --notes "$notes"
 
       - name: Keep only the latest ${{ env.KEEP }} releases
         run: |
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
-            --json tagName,createdAt \
+          gh release list --limit 100 --json tagName,createdAt \
             --jq 'sort_by(.createdAt) | reverse | .[(env.KEEP | tonumber):] | .[].tagName' |
           while read -r tag; do
             echo "deleting old release $tag"
-            gh release delete "$tag" --cleanup-tag -y --repo "$GITHUB_REPOSITORY"
+            gh release delete "$tag" --cleanup-tag -y
           done
