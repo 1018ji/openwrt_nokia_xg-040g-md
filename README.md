@@ -1,6 +1,6 @@
 # XG-040G-MD on OpenWrt
 
-Nokia XG-040G-MD (UBI, plus the UBI-USB-SFP variant) with xPON support, carried
+Nokia XG-040G-MD (UBI) with xPON support, carried
 as a patch series on top of **upstream OpenWrt**, built and released by GitHub Actions.
 The PON bits are ported from [PonWrt](https://github.com/pbs05/ponwrt).
 
@@ -8,7 +8,7 @@ The PON bits are ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | --- | --- |
 | `versions.lock` | **All** pinned external commits: upstream OpenWrt, openwrt-sonic-fullcone, PON feeds (bump by hand) |
 | `patches/` | `git am` series: kernel xPON patches, DTS, board/image, fullcone defaults |
-| `config/xg-040g-md.config` | Build seed (both MD UBI profiles + LuCI + PON UI) |
+| `config/xg-040g-md.config` | Build seed (MD UBI profile + LuCI + PON UI) |
 | `scripts/prepare.sh` | Fetch the pins, apply `patches/`, import the fullcone patches, add the PON feeds |
 | `.github/workflows/build.yml` | Build; on manual run optionally publish a release |
 
@@ -30,7 +30,7 @@ Actions -> *Build Nokia XG-040G-MD* -> Run workflow, with two switches:
 - **release**: on = publish a GitHub release tagged `YYYYMMDD.<short commit>` (only the latest 5 releases are kept); off = build only, download from the run's *Artifacts* (kept 14 days).
 - **cache** (default on): reuse downloads, ccache and the host/toolchain build, so only the first run is slow.
 
-Only the `.itb` images are published (sysupgrade and recovery, both variants), each with its own `<name>.itb.sha256`.
+Only the `.itb` images are published (sysupgrade and recovery), each with its own `<name>.itb.sha256`.
 
 ## Bumping the base
 
@@ -40,7 +40,7 @@ Only the `.itb` images are published (sysupgrade and recovery, both variants), e
 
 ## Notes
 
-- The stock-layout `nokia_xg-040g-md` profile is removed (no PON calibration cells); only the UBI layout is supported.
+- The stock-layout `nokia_xg-040g-md` profile is removed (no PON calibration cells); only the UBI layout is supported. PonWrt's `md-ubi-usb-sfp` variant (USB 3.0 SerDes as a 5th 2.5G port) is not included.
 - Not taken from PonWrt: `980-revert-fraglist-gro-by-default` and `999-mt7530-trap-frames-to-conduit` (not PON-specific), and PonWrt's removal of `linux,usable-memory-range`.
 - Fullcone NAT (SONiC-style, per zone/protocol) comes from [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone), pinned in `versions.lock` and enabled by default on masquerading zones (`defaults.fullcone`, zone `fullcone`, optional `fullcone_proto`). It patches `nf_nat_core`; verify with PPE offload on the device. Its LuCI/fw3/iptables patches are not used.
 - Defaults: LuCI in Simplified Chinese (`CONFIG_LUCI_LANG_zh_Hans`, `luci.main.lang=zh_cn`), `nf_conntrack_max=65536`, timezone `CST-8` / `Asia/Shanghai`, NTP `ntp.aliyun.com`, `ntp.tencent.com`, `cn.pool.ntp.org`, `ntp.ntsc.ac.cn` (first boot only; OpenWrt shows 24-hour time, there is no 12/24h option).

@@ -1,4 +1,4 @@
-From 2a1532323c9e248c232038f52712563ce9a369c8 Mon Sep 17 00:00:00 2001
+From 8ee448d0b02fa515627582968f8bc3ed836c5bb5 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 21:38:41 +0800
 Subject: [PATCH] airoha: an7581: default LuCI language to Simplified Chinese

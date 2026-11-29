@@ -1,19 +1,17 @@
-From 5bbda673ff49edaf0e5875b005cbbc886b0e8be0 Mon Sep 17 00:00:00 2001
+From 92b6c4882635777a9510faef6b0b532fdcc310a9 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 16:13:37 +0800
-Subject: [PATCH] airoha: nokia xg-040g-md: build xPON stack and USB-SFP
- variant
+Subject: [PATCH] airoha: nokia xg-040g-md: build xPON stack
 
 Pull in kmod-airoha-xpon, airoha-ponctl and airoha-pond, make pon0
-the WAN port, add the board.d PON data description and the USB-SFP
-image variant. The stock-layout MD profile is removed.
+the WAN port and add the board.d PON data description. The stock-layout MD profile is removed.
 ---
  .../an7581/base-files/etc/board.d/01_leds     |  1 -
- .../an7581/base-files/etc/board.d/02_network  | 15 ++++-
+ .../an7581/base-files/etc/board.d/02_network  |  4 +-
  .../airoha/base-files/etc/board.d/03_pon_data | 61 +++++++++++++++++++
  target/linux/airoha/image/Makefile            |  4 ++
- target/linux/airoha/image/an7581.mk           | 39 ++++++------
- 5 files changed, 99 insertions(+), 21 deletions(-)
+ target/linux/airoha/image/an7581.mk           | 17 +-----
+ 5 files changed, 70 insertions(+), 17 deletions(-)
  create mode 100755 target/linux/airoha/base-files/etc/board.d/03_pon_data
 
 diff --git a/target/linux/airoha/an7581/base-files/etc/board.d/01_leds b/target/linux/airoha/an7581/base-files/etc/board.d/01_leds
@@ -29,21 +27,10 @@ index c7defc6e14..8c11b34fed 100644
  	ucidef_set_led_netdev "lan2" "lan2" "mt7530-0:0a:green:lan-2" "lan2" "link tx rx"
  	ucidef_set_led_netdev "lan3" "lan3" "mt7530-0:0b:green:lan-3" "lan3" "link tx rx"
 diff --git a/target/linux/airoha/an7581/base-files/etc/board.d/02_network b/target/linux/airoha/an7581/base-files/etc/board.d/02_network
-index b459757d39..fc8d62a180 100644
+index b459757d39..d66eb764ff 100644
 --- a/target/linux/airoha/an7581/base-files/etc/board.d/02_network
 +++ b/target/linux/airoha/an7581/base-files/etc/board.d/02_network
-@@ -9,6 +9,10 @@
- an7581_setup_interfaces()
- {
- 	local board="$1"
-+	local VARIANT="standard"
-+
-+	# Boards sharing one compatible string tell variants apart by DT "variant".
-+	[ -f /proc/device-tree/variant ] && VARIANT=$(tr -d '\0' < /proc/device-tree/variant)
- 
- 	case "$board" in
- 	airoha,an7581-evb)
-@@ -21,9 +25,16 @@ an7581_setup_interfaces()
+@@ -21,9 +21,9 @@ an7581_setup_interfaces()
  	nokia,valyrian)
  		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 10g" "wan"
  		;;
@@ -51,14 +38,7 @@ index b459757d39..fc8d62a180 100644
  	nokia,xg-040g-md-ubi)
 -		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
 +		# netifd opens pon0 when the wan interface starts.
-+		case "$VARIANT" in
-+		usb-sfp)
-+			ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4 lan5" "pon0"
-+			;;
-+		*)
-+			ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "pon0"
-+			;;
-+		esac
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "pon0"
  		;;
  	quantum,q1000k-ubi)
  		# Both copper ports are LAN; the upstream connection is PON.
@@ -145,10 +125,10 @@ index 52fcaaad54..13ee03f027 100644
  define Device/Default
    PROFILES = Default $$(DEVICE_NAME)
 diff --git a/target/linux/airoha/image/an7581.mk b/target/linux/airoha/image/an7581.mk
-index 14c723900d..8dfb255a96 100644
+index 14c723900d..1a944599bc 100644
 --- a/target/linux/airoha/image/an7581.mk
 +++ b/target/linux/airoha/image/an7581.mk
-@@ -159,26 +159,12 @@ define Device/nokia_xg-040g-md-common
+@@ -159,22 +159,11 @@ define Device/nokia_xg-040g-md-common
    UBINIZE_OPTS := -E 5
    DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-leds-gpio \
  	kmod-phy-airoha-en8811h kmod-regulator-userspace-consumer \
@@ -171,37 +151,6 @@ index 14c723900d..8dfb255a96 100644
 -endef
 -TARGET_DEVICES += nokia_xg-040g-md
 -
--define Device/nokia_xg-040g-md-ubi
--  $(call Device/nokia_xg-040g-md-common)
--  DEVICE_VARIANT := (UBI)
--  DEVICE_DTS := an7581-nokia_xg-040g-md-ubi
-+define Device/nokia_xg-040g-md-ubi-images
-   UBOOTENV_IN_UBI := 1
-   KERNEL_IN_UBI := 1
-   KERNEL := kernel-bin | gzip
-@@ -194,8 +180,25 @@ define Device/nokia_xg-040g-md-ubi
-   ARTIFACT/preloader.bin := an7581-preloader nokia_xg-040g-md
-   ARTIFACTS := bl31-uboot.fip preloader.bin
- endef
-+
-+define Device/nokia_xg-040g-md-ubi
-+  $(call Device/nokia_xg-040g-md-common)
-+  DEVICE_VARIANT := (UBI)
-+  DEVICE_DTS := an7581-nokia_xg-040g-md-ubi
-+  SUPPORTED_DEVICES += nokia,xg-040g-md-ubi-usb-sfp
-+  $(call Device/nokia_xg-040g-md-ubi-images)
-+endef
- TARGET_DEVICES += nokia_xg-040g-md-ubi
- 
-+define Device/nokia_xg-040g-md-ubi-usb-sfp
-+  $(call Device/nokia_xg-040g-md-common)
-+  DEVICE_VARIANT := (UBI-USB-SFP)
-+  DEVICE_DTS := an7581-nokia_xg-040g-md-ubi-usb-sfp
-+  SUPPORTED_DEVICES += nokia,xg-040g-md-ubi
-+  $(call Device/nokia_xg-040g-md-ubi-images)
-+endef
-+TARGET_DEVICES += nokia_xg-040g-md-ubi-usb-sfp
-+
- define Device/quantum_q1000k-ubi
-   DEVICE_VENDOR := Quantum Fiber
-   DEVICE_MODEL := Q1000K
+ define Device/nokia_xg-040g-md-ubi
+   $(call Device/nokia_xg-040g-md-common)
+   DEVICE_VARIANT := (UBI)

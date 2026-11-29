@@ -1,21 +1,18 @@
-From 7443c6eca635565b1a71e543e53af0f7ede156d0 Mon Sep 17 00:00:00 2001
+From 3f11cf079c62043e121c1cf19bac20bf24ce3d60 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 16:13:37 +0800
 Subject: [PATCH] airoha: an7581: add xPON MAC node and Nokia XG-040G-MD PON
  DTS
 
 Describe the xPON MAC, EN7572 optical front end, PON pinmux and
-calibration/serial NVMEM cells for the XG-040G-MD and add the
-UBI-USB-SFP variant. The stock-layout MD DTS is dropped since it has
+calibration/serial NVMEM cells for the XG-040G-MD. The stock-layout MD DTS is dropped since it has
 no PON calibration cells.
 ---
- .../dts/an7581-nokia_xg-040g-md-common.dtsi   | 63 +++++++++++++++++-
- .../an7581-nokia_xg-040g-md-ubi-usb-sfp.dts   | 64 +++++++++++++++++++
+ .../dts/an7581-nokia_xg-040g-md-common.dtsi   | 63 ++++++++++++++++++-
  .../airoha/dts/an7581-nokia_xg-040g-md.dts    |  9 ---
  target/linux/airoha/dts/an7581.dtsi           | 20 ++++++
  .../dts/an758x-nokia_xg-040g-ubi-parts.dtsi   | 19 +++++-
- 5 files changed, 164 insertions(+), 11 deletions(-)
- create mode 100644 target/linux/airoha/dts/an7581-nokia_xg-040g-md-ubi-usb-sfp.dts
+ 4 files changed, 100 insertions(+), 11 deletions(-)
  delete mode 100644 target/linux/airoha/dts/an7581-nokia_xg-040g-md.dts
 
 diff --git a/target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi b/target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi
@@ -136,76 +133,6 @@ index e8ace61ab7..e804ed42fe 100644
 +	nvmem-cell-names = "mac-address";
 +	nvmem-cells = <&macaddr_factory_3e 0>;
 +	status = "okay";
-+};
-diff --git a/target/linux/airoha/dts/an7581-nokia_xg-040g-md-ubi-usb-sfp.dts b/target/linux/airoha/dts/an7581-nokia_xg-040g-md-ubi-usb-sfp.dts
-new file mode 100644
-index 0000000000..4acb5d74ea
---- /dev/null
-+++ b/target/linux/airoha/dts/an7581-nokia_xg-040g-md-ubi-usb-sfp.dts
-@@ -0,0 +1,64 @@
-+// SPDX-License-Identifier: GPL-2.0-only OR MIT
-+
-+#include "an7581-nokia_xg-040g-md-common.dtsi"
-+#include "an758x-nokia_xg-040g-ubi-parts.dtsi"
-+
-+/ {
-+	model = "Nokia XG-040G-MD (UBI)";
-+	compatible = "nokia,xg-040g-md-ubi", "airoha,an7581",
-+		     "airoha,en7581";
-+	variant = "usb-sfp";
-+};
-+
-+&usb_pcs {
-+	status = "okay";
-+};
-+
-+&gdm4 {
-+	/delete-property/ pcs-handle;
-+	#address-cells = <1>;
-+	#size-cells = <0>;
-+	status = "okay";
-+
-+	lan_2p5g_eth: ethernet-port@0 {
-+		compatible = "airoha,eth-port";
-+		reg = <0>;
-+		managed = "in-band-status";
-+		pcs-handle = <&eth_pcs>;
-+		phy-handle = <&en8811>;
-+		phy-mode = "2500base-x";
-+		nvmem-cell-names = "mac-address";
-+		nvmem-cells = <&macaddr_factory_3e 2>;
-+		openwrt,netdev-name = "lan1";
-+		status = "okay";
-+	};
-+
-+	lan_2p5g: ethernet-port@1 {
-+		compatible = "airoha,eth-port";
-+		reg = <1>;
-+		managed = "in-band-status";
-+		pcs-handle = <&usb_pcs>;
-+		phy-mode = "2500base-x";
-+		nvmem-cell-names = "mac-address";
-+		nvmem-cells = <&macaddr_factory_3e 3>;
-+		openwrt,netdev-name = "lan5";
-+		status = "okay";
-+	};
-+};
-+
-+&usb0 {
-+	status = "okay";
-+
-+	mediatek,u3p-dis-msk = <0x1>;
-+    phys = <&usb0_phy PHY_TYPE_USB2>;
-+
-+	vusb33-supply = <&reg_3p3v>;
-+
-+	#address-cells = <1>;
-+	#size-cells = <0>;
-+
-+	usb_port1: port@1 {
-+		reg = <1>;
-+		#trigger-source-cells = <0>;
-+	};
 +};
 diff --git a/target/linux/airoha/dts/an7581-nokia_xg-040g-md.dts b/target/linux/airoha/dts/an7581-nokia_xg-040g-md.dts
 deleted file mode 100644

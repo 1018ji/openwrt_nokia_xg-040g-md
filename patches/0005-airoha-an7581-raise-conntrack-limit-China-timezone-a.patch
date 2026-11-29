@@ -1,4 +1,4 @@
-From eb45f609e254009abfd3f3e94ea644468f6ad7cf Mon Sep 17 00:00:00 2001
+From 274a9302bf5285793396182210acb70beea97f84 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 21:36:28 +0800
 Subject: [PATCH] airoha: an7581: raise conntrack limit, China timezone and NTP
