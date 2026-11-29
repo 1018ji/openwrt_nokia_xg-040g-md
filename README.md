@@ -9,7 +9,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
 | `patches/` | `git am` series: kernel xPON, device (DTS + board), fullcone glue, system defaults |
 | `config/xg-040g-md.config` | Minimal build config; `make defconfig` expands it |
-| `feed-patches/` | Patches applied to a feed after `feeds update` (currently luci) |
+| `feed-patches/` | Patches applied to a feed after `feeds update` (luci: status page hostnames and temperature) |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
 | `.github/workflows/build.yml` | Manual build, optional release |
 
@@ -67,6 +67,9 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   name per MAC (`/etc/config/device_aliases`, kept across sysupgrade). Display only: DNS and DHCP
   assignment are untouched, DHCPv6 stays as upstream. Saving only raises the header's
   "Unsaved Changes" indicator; the usual Save & Apply applies it. Patch: `feed-patches/luci/`.
+- **CPU/PON temperature**: a *Temperature* row on the status page's System box ("CPU: x °C, PON: y °C").
+  CPU is the `cpu-thermal` zone, PON is the optical front end from `ponctl status --json`. A value
+  that cannot be read is omitted. Same patch: `feed-patches/luci/`.
 - **Conntrack limit**: `nf_conntrack_max=65536` (the automatic size for 512 MB is about 16k).
 - **LuCI language**: the Simplified Chinese translations are installed, but the language stays on
   *auto* (browser). Timezone, NTP servers and 12/24-hour time keep the OpenWrt defaults and are set
