@@ -10,7 +10,7 @@ The PON bits are ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | `patches/` | `git am` series: kernel xPON patches, DTS, board/image, fullcone defaults |
 | `config/xg-040g-md.config` | Build seed (both MD UBI profiles + LuCI + PON UI) |
 | `scripts/prepare.sh` | Fetch the pins, apply `patches/`, import the fullcone patches, add the PON feeds |
-| `.github/workflows/build.yml` | Build; on manual run with a tag, publish a release |
+| `.github/workflows/build.yml` | Build; on manual run optionally publish a release |
 
 ## Build locally (Linux)
 
@@ -25,8 +25,12 @@ make download -j$(nproc) && make -j$(nproc)
 
 ## Release
 
-Actions -> *Build Nokia XG-040G-MD* -> Run workflow, fill in a tag
-(empty tag = build only, artifacts kept 7 days).
+Actions -> *Build Nokia XG-040G-MD* -> Run workflow, with two switches:
+
+- **release**: on = publish a GitHub release tagged `YYYYMMDD.<short commit>` (only the latest 5 releases are kept); off = build only, download from the run's *Artifacts* (kept 14 days).
+- **cache** (default on): reuse downloads, ccache and the host/toolchain build, so only the first run is slow.
+
+Only the `.itb` images are published (sysupgrade and recovery, both variants), each with its own `<name>.itb.sha256`.
 
 ## Bumping the base
 
