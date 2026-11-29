@@ -25,7 +25,7 @@ make download -j$(nproc) && make -j$(nproc)
 
 ## Release
 
-Actions -> *Build Nokia XG-040G-MD* -> Run workflow, with two switches:
+The workflow only runs by hand (pushes do not trigger it): Actions -> *Build Nokia XG-040G-MD* -> Run workflow, with two switches:
 
 - **release**: on = publish a GitHub release tagged `YYYYMMDD.<short commit>` (only the latest 5 releases are kept); off = build only, download from the run's *Artifacts* (kept 14 days).
 - **cache** (default on): reuse downloads, ccache and the host/toolchain build, so only the first run is slow.

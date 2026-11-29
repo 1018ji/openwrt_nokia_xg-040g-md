@@ -3,10 +3,6 @@ name: Build Nokia XG-040G-MD
 run-name: Build XG-040G-MD (release=${{ inputs.release || false }}, cache=${{ inputs.cache || false }})
 
 on:
-  push:
-    branches: [main]
-    paths: [patches/**, config/**, versions.lock, scripts/**]
-  pull_request:
   workflow_dispatch:
     inputs:
       release:
@@ -28,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Cheap check on every push/PR: the patch series must apply to the pinned base.
+  # Cheap pre-check: the patch series must apply to the pinned base before the long build.
   patches:
     name: Patches apply
     runs-on: ubuntu-24.04
@@ -38,7 +34,6 @@ jobs:
 
   build:
     name: Build firmware
-    if: github.event_name == 'workflow_dispatch'
     needs: patches
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -148,7 +143,7 @@ jobs:
 
   release:
     name: Create release
-    if: github.event_name == 'workflow_dispatch' && inputs.release
+    if: inputs.release
     needs: build
     runs-on: ubuntu-24.04
     permissions:
