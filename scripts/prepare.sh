@@ -3,7 +3,7 @@
 #   1. upstream OpenWrt at UPSTREAM_COMMIT
 #   2. our patch series (patches/)
 #   3. third-party fullcone patches at SONIC_FULLCONE_COMMIT
-#   4. feeds (packages, luci, PON drivers/userspace) at their pinned commits
+#   4. feeds (packages, luci, routing, telephony, video, PON drivers/userspace) at their pinned commits
 # usage: scripts/prepare.sh [target-dir]   (default: ./openwrt)
 set -euo pipefail
 
@@ -46,6 +46,9 @@ git_dest commit -q -m "fullcone: import openwrt-sonic-fullcone $SONIC_FULLCONE_C
 cat > "$dest/feeds.conf.default" <<FEEDS
 src-git packages https://github.com/openwrt/packages.git^$PACKAGES_FEED_COMMIT
 src-git luci https://github.com/openwrt/luci.git^$LUCI_FEED_COMMIT
+src-git routing https://github.com/openwrt/routing.git^$ROUTING_FEED_COMMIT
+src-git telephony https://github.com/openwrt/telephony.git^$TELEPHONY_FEED_COMMIT
+src-git video https://github.com/openwrt/video.git^$VIDEO_FEED_COMMIT
 src-git pon_drivers https://github.com/pbs05/openwrt-pon-drivers.git^$PON_DRIVERS_COMMIT
 src-git pon_userspace https://github.com/pbs05/openwrt-pon-userspace.git^$PON_USERSPACE_COMMIT
 FEEDS
