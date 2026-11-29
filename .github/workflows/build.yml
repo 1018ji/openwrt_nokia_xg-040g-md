@@ -1,6 +1,6 @@
 name: Build Nokia XG-040G-MD
 
-run-name: Build XG-040G-MD (release=${{ inputs.release || false }})
+run-name: Build XG-040G-MD (release=${{ inputs.release || false }}, cache=${{ inputs.cache || false }})
 
 on:
   push:
@@ -10,9 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Publish a GitHub release (off = build only, download from the run's Artifacts)
+        description: Publish a GitHub release
         required: true
         default: false
+        type: boolean
+      cache:
+        description: Use build cache
+        required: true
+        default: true
         type: boolean
 
 permissions:
@@ -75,6 +80,7 @@ jobs:
       # most recent one with the same base commit/config first.
       - name: Restore caches
         id: cache
+        if: inputs.cache
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -99,7 +105,7 @@ jobs:
         working-directory: openwrt
         run: |
           cp ../config/xg-040g-md.config .config
-          printf 'CONFIG_CCACHE=y\n' >> .config
+          [ "${{ inputs.cache }}" = true ] && printf 'CONFIG_CCACHE=y\n' >> .config
           make defconfig
           grep -E '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md.*=y' .config
 
