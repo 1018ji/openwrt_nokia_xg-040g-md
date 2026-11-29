@@ -1,4 +1,4 @@
-From d35bb5146b5cc1afa7ba94fe959bb54176dc84a5 Mon Sep 17 00:00:00 2001
+From 2354ee2cb853763d101e5a0449f2238d34679fd3 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 23:02:03 +0800
 Subject: [PATCH] kernel: arm64: show "model name" in /proc/cpuinfo for 64-bit

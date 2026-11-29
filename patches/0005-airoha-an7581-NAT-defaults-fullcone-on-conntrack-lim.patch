@@ -1,4 +1,4 @@
-From 6f4964dc4d7ecb027208ec90d3eac89b6139ccac Mon Sep 17 00:00:00 2001
+From d59d61430fa2fc7eb1b258117f3e03645cc76e7c Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 23:02:03 +0800
 Subject: [PATCH] airoha: an7581: NAT defaults (fullcone on, conntrack limit
