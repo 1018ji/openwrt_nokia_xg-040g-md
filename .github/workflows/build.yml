@@ -133,13 +133,11 @@ jobs:
       - name: Collect images
         run: |
           mkdir release
-          cd openwrt/bin/targets/airoha/an7581
-          # sysupgrade/recovery .itb plus the bootloader artifacts for both variants
-          cp -v *nokia_xg-040g-md-ubi*.itb *nokia_xg-040g-md-ubi*.fip *nokia_xg-040g-md-ubi*.bin \
-            ../../../../../release/ 2>/dev/null || true
-          cd ../../../../../release
-          ls *sysupgrade.itb   # fail if the firmware was not produced
-          sha256sum * > SHA256SUMS
+          cp -v openwrt/bin/targets/airoha/an7581/*nokia_xg-040g-md-ubi*.itb release/
+          cd release
+          ls ./*sysupgrade.itb   # fail if the firmware was not produced
+          for f in *.itb; do sha256sum "$f" > "$f.sha256"; done
+          ls -l
 
       - uses: actions/upload-artifact@v4
         with:
