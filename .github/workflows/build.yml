@@ -5,7 +5,7 @@ run-name: Build XG-040G-MD (release=${{ inputs.release || false }}, cache=${{ in
 on:
   push:
     branches: [main]
-    paths: [patches/**, config/**, UPSTREAM_COMMIT, scripts/**]
+    paths: [patches/**, config/**, versions.lock, scripts/**]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -90,9 +90,9 @@ jobs:
             openwrt/staging_dir/toolchain-*
             openwrt/build_dir/host
             openwrt/build_dir/toolchain-*
-          key: xg040gmd-${{ hashFiles('UPSTREAM_COMMIT', 'config/*', 'patches/0004-*') }}-${{ github.run_id }}
+          key: xg040gmd-${{ hashFiles('versions.lock', 'config/*') }}-${{ github.run_id }}
           restore-keys: |
-            xg040gmd-${{ hashFiles('UPSTREAM_COMMIT', 'config/*', 'patches/0004-*') }}-
+            xg040gmd-${{ hashFiles('versions.lock', 'config/*') }}-
             xg040gmd-
 
       - name: Install feeds
@@ -128,7 +128,7 @@ jobs:
             openwrt/staging_dir/toolchain-*
             openwrt/build_dir/host
             openwrt/build_dir/toolchain-*
-          key: xg040gmd-${{ hashFiles('UPSTREAM_COMMIT', 'config/*', 'patches/0004-*') }}-${{ github.run_id }}
+          key: xg040gmd-${{ hashFiles('versions.lock', 'config/*') }}-${{ github.run_id }}
 
       - name: Collect images
         run: |
@@ -171,11 +171,12 @@ jobs:
         run: |
           # a re-run of the same commit on the same day replaces its release
           gh release delete "$VERSION" --cleanup-tag -y --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          . ./versions.lock
           gh release create "$VERSION" release/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "XG-040G-MD $VERSION" \
-            --notes "Nokia XG-040G-MD (UBI) with xPON support, built from OpenWrt $(tr -d '[:space:]' < UPSTREAM_COMMIT) + patches/. Flashing may brick the device; back up the original flash first."
+            --notes "Nokia XG-040G-MD (UBI) with xPON support, built from OpenWrt ${UPSTREAM_COMMIT} + patches/ + openwrt-sonic-fullcone ${SONIC_FULLCONE_COMMIT:0:7}. Flashing may brick the device; back up the original flash first."
 
       - name: Keep only the latest ${{ env.KEEP }} releases
         run: |

@@ -1,0 +1,45 @@
+From 31a369cae5baee0c53afba4eac0c6c9e78fb06b1 Mon Sep 17 00:00:00 2001
+From: "yangyang.hou" <yangyang.hou@happyelements.com>
+Date: Sun, 29 Nov 2026 20:18:42 +0800
+Subject: [PATCH] airoha: an7581: enable fullcone NAT by default on
+ masquerading zones
+
+Fullcone itself (kernel, libnftnl, nftables, firewall4 patches) is imported
+by scripts/prepare.sh from the pinned openwrt-sonic-fullcone commit. This
+patch only fixes libnftnl's autotools regeneration (its Makefile.am is
+patched) and flips the default on for zones that masquerade.
+---
+ package/libs/libnftnl/Makefile                         |  2 ++
+ .../an7581/base-files/etc/uci-defaults/99-fullcone     | 10 ++++++++++
+ 2 files changed, 12 insertions(+)
+ create mode 100755 target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
+
+diff --git a/package/libs/libnftnl/Makefile b/package/libs/libnftnl/Makefile
+index d1f162b499..093c086b15 100644
+--- a/package/libs/libnftnl/Makefile
++++ b/package/libs/libnftnl/Makefile
+@@ -21,6 +21,8 @@ PKG_LICENSE:=GPL-2.0-or-later
+ PKG_LICENSE_FILES:=COPYING
+ 
+ PKG_INSTALL:=1
++# fullcone patches touch src/Makefile.am; regenerate with OpenWrt's autotools
++PKG_FIXUP:=autoreconf
+ PKG_BUILD_PARALLEL:=1
+ PKG_BUILD_FLAGS:=lto
+ 
+diff --git a/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
+new file mode 100755
+index 0000000000..f81f6ee398
+--- /dev/null
++++ b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
+@@ -0,0 +1,10 @@
++#!/bin/sh
++# Enable SONiC-style fullcone NAT on the wan zone(s) by default (first boot only).
++uci -q get firewall.@defaults[0] >/dev/null || exit 0
++
++uci -q set firewall.@defaults[0].fullcone='1'
++for z in $(uci -q show firewall | sed -n "s/^\(firewall\.[^.=]*\)\.masq='1'$/\1/p"); do
++	uci -q set "$z.fullcone"='1'
++done
++uci -q commit firewall
++exit 0
