@@ -1,4 +1,4 @@
-From b784a5a7e1b7708a9275fd409b3a7ae4f9a8873b Mon Sep 17 00:00:00 2001
+From 19fd8280e329051e48113b9116f68089574bb64e Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 20:18:42 +0800
 Subject: [PATCH] airoha: an7581: enable fullcone NAT by default on

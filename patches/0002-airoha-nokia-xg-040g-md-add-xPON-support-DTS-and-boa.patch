@@ -1,20 +1,121 @@
-From 3f11cf079c62043e121c1cf19bac20bf24ce3d60 Mon Sep 17 00:00:00 2001
+From cb34055c6594d2cb0cf56ff57ae09ca0640e2d54 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 16:13:37 +0800
-Subject: [PATCH] airoha: an7581: add xPON MAC node and Nokia XG-040G-MD PON
- DTS
+Subject: [PATCH] airoha: nokia xg-040g-md: add xPON support (DTS and board)
 
-Describe the xPON MAC, EN7572 optical front end, PON pinmux and
-calibration/serial NVMEM cells for the XG-040G-MD. The stock-layout MD DTS is dropped since it has
-no PON calibration cells.
+xPON MAC node, EN7572 optical front end, PON pinmux and calibration/serial
+NVMEM cells for the XG-040G-MD; kmod-airoha-xpon, airoha-ponctl and
+airoha-pond in the image, pon0 as WAN and the board.d PON data description.
+The stock-layout MD profile and DTS are dropped (no PON calibration cells).
 ---
+ .../an7581/base-files/etc/board.d/01_leds     |  1 -
+ .../an7581/base-files/etc/board.d/02_network  |  4 +-
+ .../airoha/base-files/etc/board.d/03_pon_data | 61 ++++++++++++++++++
  .../dts/an7581-nokia_xg-040g-md-common.dtsi   | 63 ++++++++++++++++++-
  .../airoha/dts/an7581-nokia_xg-040g-md.dts    |  9 ---
  target/linux/airoha/dts/an7581.dtsi           | 20 ++++++
  .../dts/an758x-nokia_xg-040g-ubi-parts.dtsi   | 19 +++++-
- 4 files changed, 100 insertions(+), 11 deletions(-)
+ target/linux/airoha/image/Makefile            |  4 ++
+ target/linux/airoha/image/an7581.mk           | 17 +----
+ 9 files changed, 170 insertions(+), 28 deletions(-)
+ create mode 100755 target/linux/airoha/base-files/etc/board.d/03_pon_data
  delete mode 100644 target/linux/airoha/dts/an7581-nokia_xg-040g-md.dts
 
+diff --git a/target/linux/airoha/an7581/base-files/etc/board.d/01_leds b/target/linux/airoha/an7581/base-files/etc/board.d/01_leds
+index c7defc6e14..8c11b34fed 100644
+--- a/target/linux/airoha/an7581/base-files/etc/board.d/01_leds
++++ b/target/linux/airoha/an7581/base-files/etc/board.d/01_leds
+@@ -29,7 +29,6 @@ gemtek,xr1710g-ubi)
+ 	ucidef_set_led_netdev "lan4-amber" "lan4" "mt7530-0:0a:amber:lan-4" "lan4" "link_10 link_100"
+ 	ucidef_set_led_netdev "lan4-green" "lan4" "mt7530-0:0a:green:lan-4" "lan4" "link_1000 tx rx"
+ 	;;
+-nokia,xg-040g-md|\
+ nokia,xg-040g-md-ubi)
+ 	ucidef_set_led_netdev "lan2" "lan2" "mt7530-0:0a:green:lan-2" "lan2" "link tx rx"
+ 	ucidef_set_led_netdev "lan3" "lan3" "mt7530-0:0b:green:lan-3" "lan3" "link tx rx"
+diff --git a/target/linux/airoha/an7581/base-files/etc/board.d/02_network b/target/linux/airoha/an7581/base-files/etc/board.d/02_network
+index b459757d39..d66eb764ff 100644
+--- a/target/linux/airoha/an7581/base-files/etc/board.d/02_network
++++ b/target/linux/airoha/an7581/base-files/etc/board.d/02_network
+@@ -21,9 +21,9 @@ an7581_setup_interfaces()
+ 	nokia,valyrian)
+ 		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 10g" "wan"
+ 		;;
+-	nokia,xg-040g-md |\
+ 	nokia,xg-040g-md-ubi)
+-		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
++		# netifd opens pon0 when the wan interface starts.
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "pon0"
+ 		;;
+ 	quantum,q1000k-ubi)
+ 		# Both copper ports are LAN; the upstream connection is PON.
+diff --git a/target/linux/airoha/base-files/etc/board.d/03_pon_data b/target/linux/airoha/base-files/etc/board.d/03_pon_data
+new file mode 100755
+index 0000000000..baef24e77b
+--- /dev/null
++++ b/target/linux/airoha/base-files/etc/board.d/03_pon_data
+@@ -0,0 +1,61 @@
++#!/bin/sh
++
++. /lib/functions/uci-defaults.sh
++. /lib/functions/system.sh
++
++# UBI rounds the declared image size up to full logical eraseblocks.
++pon_data_target()
++{
++	json_add_object "$1"
++	json_add_string type "$2"
++	json_add_int size "$3"
++	[ "$2" = ubi ] && json_add_string parent ubi
++	json_close_object
++}
++
++identity_field()
++{
++	json_add_object "$1"
++	json_add_string kind "$2"
++	json_add_int offset "$3"
++	json_add_int size "$4"
++	json_add_string encoding "$5"
++	[ -n "$6" ] && json_add_int vssn_offset "$6"
++	json_close_object
++}
++
++board_config_update
++json_add_object pon_data
++
++board="$(board_name)"
++case "$board" in
++nokia,xg-040g-md-ubi)
++	pon_data_target bosa ubi 262144
++	pon_data_target ri ubi 262144
++	;;
++esac
++
++json_close_object
++
++case "$board" in
++nokia,xg-040g-md-ubi)
++	identity_available=1
++	json_add_object identity
++	json_add_object targets
++	json_add_object ri
++	# RI couples the display SN to a raw VSSN copy and two record checksums.
++	json_add_string codec nokia-ri-v1
++	json_add_object fields
++	identity_field pon_sn pon-sn 26 12 pon-ascii12 88
++	identity_field board_mac mac 62 6 mac-binary6
++	json_close_object
++	json_close_object
++	json_close_object
++	json_close_object
++	;;
++esac
++
++board_config_flush
++if [ "$identity_available" = 1 ]; then
++	touch /tmp/pon-board-identity.available
++fi
 diff --git a/target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi b/target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi
 index e8ace61ab7..e804ed42fe 100644
 --- a/target/linux/airoha/dts/an7581-nokia_xg-040g-md-common.dtsi
@@ -218,3 +319,48 @@ index 7a726322a5..9283b491da 100644
  					macaddr_factory_3e: macaddr@3e {
  						compatible = "mac-base";
  						reg = <0x3e 0x6>;
+diff --git a/target/linux/airoha/image/Makefile b/target/linux/airoha/image/Makefile
+index 52fcaaad54..13ee03f027 100644
+--- a/target/linux/airoha/image/Makefile
++++ b/target/linux/airoha/image/Makefile
+@@ -5,6 +5,10 @@ loadaddr-$(CONFIG_TARGET_airoha_an7581) := 0x80200000
+ loadaddr-$(CONFIG_TARGET_airoha_an7583) := 0x80200000
+ loadaddr-$(CONFIG_TARGET_airoha_en7523) := 0x80200000
+ 
++AIROHA_USB_STORAGE_PACKAGES := \
++  block-mount kmod-usb-storage kmod-usb-storage-uas \
++  kmod-fs-ext4 kmod-fs-vfat kmod-fs-exfat
++
+ # default all platform image(fit) build
+ define Device/Default
+   PROFILES = Default $$(DEVICE_NAME)
+diff --git a/target/linux/airoha/image/an7581.mk b/target/linux/airoha/image/an7581.mk
+index 14c723900d..1a944599bc 100644
+--- a/target/linux/airoha/image/an7581.mk
++++ b/target/linux/airoha/image/an7581.mk
+@@ -159,22 +159,11 @@ define Device/nokia_xg-040g-md-common
+   UBINIZE_OPTS := -E 5
+   DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-leds-gpio \
+ 	kmod-phy-airoha-en8811h kmod-regulator-userspace-consumer \
+-	kmod-usb-ledtrig-usbport kmod-usb3
++	kmod-usb-ledtrig-usbport kmod-usb3 kmod-airoha-en7572 \
++	kmod-airoha-xpon airoha-ponctl airoha-pond \
++	$(AIROHA_USB_STORAGE_PACKAGES)
+ endef
+ 
+-define Device/nokia_xg-040g-md
+-  $(call Device/nokia_xg-040g-md-common)
+-  DEVICE_DTS := an7581-nokia_xg-040g-md
+-  DEVICE_DTS_CONFIG := config@1
+-  IMAGE_SIZE := 131968k
+-  KERNEL_SIZE := 8192k
+-  IMAGES += factory-kernel.bin factory-rootfs.bin
+-  IMAGE/factory-kernel.bin := append-kernel
+-  IMAGE/factory-rootfs.bin := append-ubi | check-size
+-  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+-endef
+-TARGET_DEVICES += nokia_xg-040g-md
+-
+ define Device/nokia_xg-040g-md-ubi
+   $(call Device/nokia_xg-040g-md-common)
+   DEVICE_VARIANT := (UBI)

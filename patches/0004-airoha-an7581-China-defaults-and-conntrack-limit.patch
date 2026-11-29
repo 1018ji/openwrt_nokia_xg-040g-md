@@ -1,20 +1,20 @@
-From 274a9302bf5285793396182210acb70beea97f84 Mon Sep 17 00:00:00 2001
+From 5e9119cd7fafa00ea09ab8bf3738021e623f2668 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 21:36:28 +0800
-Subject: [PATCH] airoha: an7581: raise conntrack limit, China timezone and NTP
- defaults
+Subject: [PATCH] airoha: an7581: China defaults and conntrack limit
 
-- nf_conntrack_max 65536 (auto size for 512 MB is ~16k)
-- timezone CST-8 / Asia/Shanghai
-- NTP servers: ntp.aliyun.com, ntp.tencent.com, cn.pool.ntp.org, ntp.ntsc.ac.cn
+First-boot defaults: timezone CST-8 / Asia/Shanghai, NTP servers
+(ntp.aliyun.com, ntp.tencent.com, cn.pool.ntp.org, ntp.ntsc.ac.cn) and
+LuCI in Simplified Chinese. nf_conntrack_max 65536 (auto size for 512 MB
+is ~16k).
 ---
  ...iroha-an7581-add-xPON-kernel-support.patch | 5271 +++++++++++++++++
  ...d-xPON-MAC-node-and-Nokia-XG-040G-MD.patch |  293 +
  ...040g-md-build-xPON-stack-and-USB-SFP.patch |  207 +
  ...able-fullcone-NAT-by-default-on-masq.patch |   45 +
  .../etc/sysctl.d/99-conntrack-max.conf        |    2 +
- .../base-files/etc/uci-defaults/98-system-cn  |   15 +
- 6 files changed, 5833 insertions(+)
+ .../base-files/etc/uci-defaults/98-system-cn  |   21 +
+ 6 files changed, 5839 insertions(+)
  create mode 100644 patches/0001-airoha-an7581-add-xPON-kernel-support.patch
  create mode 100644 patches/0002-airoha-an7581-add-xPON-MAC-node-and-Nokia-XG-040G-MD.patch
  create mode 100644 patches/0003-airoha-nokia-xg-040g-md-build-xPON-stack-and-USB-SFP.patch
@@ -5872,12 +5872,12 @@ index 0000000000..624e6f456b
 +net.netfilter.nf_conntrack_max=65536
 diff --git a/target/linux/airoha/an7581/base-files/etc/uci-defaults/98-system-cn b/target/linux/airoha/an7581/base-files/etc/uci-defaults/98-system-cn
 new file mode 100755
-index 0000000000..92d08b3c48
+index 0000000000..521a6dbe6b
 --- /dev/null
 +++ b/target/linux/airoha/an7581/base-files/etc/uci-defaults/98-system-cn
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,21 @@
 +#!/bin/sh
-+# First boot: China timezone and domestic NTP servers.
++# First boot: China timezone, domestic NTP servers and Simplified Chinese LuCI.
 +# Display is 24-hour by default; there is no 12/24h switch to set.
 +
 +uci -q batch <<'UCI'
@@ -5890,4 +5890,10 @@ index 0000000000..92d08b3c48
 +add_list system.ntp.server='ntp.ntsc.ac.cn'
 +commit system
 +UCI
++
++# LuCI language (translations come from CONFIG_LUCI_LANG_zh_Hans)
++uci -q get luci.main >/dev/null || uci -q set luci.main=core
++uci -q set luci.main.lang='zh_cn'
++uci -q commit luci
++
 +exit 0
