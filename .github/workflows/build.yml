@@ -31,6 +31,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/prepare.sh "$RUNNER_TEMP/openwrt"
+      - name: Feed patches apply
+        run: |
+          . ./versions.lock
+          luci="$RUNNER_TEMP/luci"
+          git init -q "$luci"
+          git -C "$luci" fetch -q --depth 1 https://github.com/openwrt/luci.git "$LUCI_FEED_COMMIT"
+          git -C "$luci" checkout -q FETCH_HEAD
+          scripts/apply-feed-patches.sh luci "$luci"
 
   build:
     name: Build firmware
@@ -131,10 +139,11 @@ jobs:
           restore-keys: ccache-
 
       # --- configure and build, saving each layer as soon as it exists ---
-      - name: Install feeds
+      - name: Install feeds (patching luci in between)
         working-directory: openwrt
         run: |
           ./scripts/feeds update -a
+          ../scripts/apply-feed-patches.sh luci feeds/luci
           ./scripts/feeds install -a
 
       - name: Configure

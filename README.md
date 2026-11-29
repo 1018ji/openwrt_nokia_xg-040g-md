@@ -9,6 +9,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
 | `patches/` | `git am` series: kernel xPON, device (DTS + board), fullcone glue, system defaults |
 | `config/xg-040g-md.config` | Minimal build config; `make defconfig` expands it |
+| `feed-patches/` | Patches applied to a feed after `feeds update` (currently luci) |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
 | `.github/workflows/build.yml` | Manual build, optional release |
 
@@ -17,7 +18,9 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 ```sh
 scripts/prepare.sh                                   # -> ./openwrt
 cd openwrt
-./scripts/feeds update -a && ./scripts/feeds install -a
+./scripts/feeds update -a
+../scripts/apply-feed-patches.sh luci feeds/luci      # editable DHCPv4 hostnames
+./scripts/feeds install -a
 cp ../config/xg-040g-md.config .config && make defconfig
 make download -j$(nproc) && make -j$(nproc)
 # images: bin/targets/airoha/an7581/*nokia_xg-040g-md-ubi*.itb
@@ -60,6 +63,10 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   (Simplified Chinese included), copied into `package/`. Shows NPU state, PPE flow table, CPU
   frequency and temperature; the Frame Engine and overclock views need busybox `devmem`, which the
   config enables. Avoid the overclock control on this hardware.
+- **Editable DHCPv4 hostnames**: a pencil next to each DHCPv4 lease on the status page sets a display
+  name per MAC (`/etc/config/device_aliases`, kept across sysupgrade). Display only: DNS and DHCP
+  assignment are untouched, DHCPv6 stays as upstream. Saving only raises the header's
+  "Unsaved Changes" indicator; the usual Save & Apply applies it. Patch: `feed-patches/luci/`.
 - **First-boot defaults**: Simplified Chinese LuCI, timezone `CST-8` / `Asia/Shanghai`,
   NTP `ntp.aliyun.com`, `ntp.tencent.com`, `cn.pool.ntp.org`, `ntp.ntsc.ac.cn`,
   `nf_conntrack_max=65536`. Time is shown in 24-hour format (no 12/24h option exists).
