@@ -4,7 +4,11 @@
 # Upstream OpenWrt that patches/ is applied on
 UPSTREAM_COMMIT=9f5cd5e03c7a996ec07535b1d096e0a376f77e99
 
-# Third-party patch sets / feeds, fetched at exactly these commits
+# Patch sets / feeds, fetched at exactly these commits
 SONIC_FULLCONE_COMMIT=f87ac2a95b77270af9180a16590cc548617336a1   # mufeng05/openwrt-sonic-fullcone (2026-11-03)
 PON_DRIVERS_COMMIT=47ad31349807099cf84c8ca9fb1a3f10120ef9ee      # pbs05/openwrt-pon-drivers
 PON_USERSPACE_COMMIT=a903fcc80f4b89f9b9e59a02d3ba1fc5550819a5    # pbs05/openwrt-pon-userspace
+
+# Package feeds (GitHub mirrors of the openwrt.org repos); routing/telephony/video are not used
+PACKAGES_FEED_COMMIT=3fe8d804b1f9df60e082ce6f3dd09d433384952f    # openwrt/packages
+LUCI_FEED_COMMIT=e9d81dc2050fdb6c2f42fdfe4615878a31045b96        # openwrt/luci

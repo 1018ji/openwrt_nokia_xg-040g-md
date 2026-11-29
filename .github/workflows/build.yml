@@ -70,25 +70,64 @@ jobs:
       - name: Prepare source (pinned upstream + patches)
         run: scripts/prepare.sh "$GITHUB_WORKSPACE/openwrt"
 
-      # dl/, ccache and the host/toolchain build dominate build time. The key
-      # is unique per run so the cache is refreshed every time, restoring the
-      # most recent one with the same base commit/config first.
-      - name: Restore caches
-        id: cache
+      # Cache layers, from most to least stable. Each layer is keyed only on what
+      # it depends on, so a change in patches/ or config/ leaves the lower layers
+      # intact and ccache covers recompilation of whatever did change.
+      #   dl         source tarballs         <- versions.lock
+      #   toolchain  host tools + gcc/libc   <- UPSTREAM_COMMIT only
+      #   hostpkg    rust/host and the like  <- UPSTREAM_COMMIT + feed pins
+      #   ccache     compiled objects        <- content addressed, always refreshed
+      - name: Cache keys
+        id: keys
+        run: |
+          . ./versions.lock
+          {
+            echo "dl=dl-$(sha256sum versions.lock | cut -c1-16)"
+            echo "toolchain=toolchain-${UPSTREAM_COMMIT:0:12}"
+            echo "hostpkg=hostpkg-${UPSTREAM_COMMIT:0:12}-${PACKAGES_FEED_COMMIT:0:12}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore dl
+        id: c-dl
+        if: inputs.cache
+        uses: actions/cache/restore@v4
+        with:
+          path: openwrt/dl
+          key: ${{ steps.keys.outputs.dl }}
+          restore-keys: dl-
+
+      - name: Restore toolchain
+        id: c-tc
         if: inputs.cache
         uses: actions/cache/restore@v4
         with:
           path: |
-            openwrt/dl
-            openwrt/.ccache
             openwrt/staging_dir/host
             openwrt/staging_dir/toolchain-*
             openwrt/build_dir/host
             openwrt/build_dir/toolchain-*
-          key: xg040gmd-${{ hashFiles('versions.lock', 'config/*') }}-${{ github.run_id }}
-          restore-keys: |
-            xg040gmd-${{ hashFiles('versions.lock', 'config/*') }}-
-            xg040gmd-
+          key: ${{ steps.keys.outputs.toolchain }}
+          restore-keys: toolchain-
+
+      - name: Restore hostpkg
+        id: c-hp
+        if: inputs.cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            openwrt/staging_dir/hostpkg
+            openwrt/build_dir/hostpkg
+          key: ${{ steps.keys.outputs.hostpkg }}
+          restore-keys: hostpkg-
+
+      - name: Restore ccache
+        id: c-cc
+        if: inputs.cache
+        uses: actions/cache/restore@v4
+        with:
+          path: openwrt/.ccache
+          key: ccache-${{ github.run_id }}
+          restore-keys: ccache-
 
       - name: Install feeds
         working-directory: openwrt
@@ -108,22 +147,53 @@ jobs:
         working-directory: openwrt
         run: make download -j"$(nproc)"
 
-      - name: Build
-        working-directory: openwrt
-        run: make -j"$(nproc)" || make -j1 V=s
+      - name: Save dl
+        if: always() && inputs.cache && steps.c-dl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: openwrt/dl
+          key: ${{ steps.keys.outputs.dl }}
 
-      - name: Save caches
-        if: always() && steps.cache.outcome == 'success'
+      - name: Build host tools and toolchain
+        working-directory: openwrt
+        run: make tools/install toolchain/install -j"$(nproc)" || make tools/install toolchain/install -j1 V=s
+
+      - name: Save toolchain
+        if: inputs.cache && steps.c-tc.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
-            openwrt/dl
-            openwrt/.ccache
             openwrt/staging_dir/host
             openwrt/staging_dir/toolchain-*
             openwrt/build_dir/host
             openwrt/build_dir/toolchain-*
-          key: xg040gmd-${{ hashFiles('versions.lock', 'config/*') }}-${{ github.run_id }}
+          key: ${{ steps.keys.outputs.toolchain }}
+
+      - name: Build host packages (rust)
+        working-directory: openwrt
+        run: make package/feeds/packages/rust/host/compile -j"$(nproc)" || echo "rust/host stage skipped; the main build will retry"
+
+      - name: Save hostpkg
+        if: inputs.cache && steps.c-hp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            openwrt/staging_dir/hostpkg
+            openwrt/build_dir/hostpkg
+          key: ${{ steps.keys.outputs.hostpkg }}
+
+      - name: Build
+        working-directory: openwrt
+        env:
+          CCACHE_MAXSIZE: 2G
+        run: make -j"$(nproc)" || make -j1 V=s
+
+      - name: Save ccache
+        if: always() && inputs.cache
+        uses: actions/cache/save@v4
+        with:
+          path: openwrt/.ccache
+          key: ccache-${{ github.run_id }}
 
       - name: Collect images
         run: |

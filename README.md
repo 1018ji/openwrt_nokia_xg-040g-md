@@ -6,10 +6,10 @@ The PON bits are ported from [PonWrt](https://github.com/pbs05/ponwrt).
 
 | Path | What |
 | --- | --- |
-| `versions.lock` | **All** pinned external commits: upstream OpenWrt, openwrt-sonic-fullcone, PON feeds (bump by hand) |
+| `versions.lock` | **All** pinned external commits: upstream OpenWrt, openwrt-sonic-fullcone, package/PON feeds (bump by hand) |
 | `patches/` | `git am` series: kernel xPON patches, DTS, board/image, fullcone defaults |
 | `config/xg-040g-md.config` | Build seed (MD UBI profile + LuCI + PON UI) |
-| `scripts/prepare.sh` | Fetch the pins, apply `patches/`, import the fullcone patches, add the PON feeds |
+| `scripts/prepare.sh` | Fetch the pins, apply `patches/`, import the fullcone patches, write the pinned feeds |
 | `.github/workflows/build.yml` | Build; on manual run optionally publish a release |
 
 ## Build locally (Linux)
@@ -28,7 +28,16 @@ make download -j$(nproc) && make -j$(nproc)
 The workflow only runs by hand (pushes do not trigger it): Actions -> *Build Nokia XG-040G-MD* -> Run workflow, with two switches:
 
 - **release**: on = publish a GitHub release tagged `YYYYMMDD.<short commit>` (only the latest 5 releases are kept); off = build only, download from the run's *Artifacts* (kept 14 days).
-- **cache** (default on): reuse downloads, ccache and the host/toolchain build, so only the first run is slow.
+- **cache** (default on): layered caches, so only the first run is slow and later runs rebuild only what changed:
+
+  | layer | contents | key depends on |
+  | --- | --- | --- |
+  | dl | source tarballs | `versions.lock` |
+  | toolchain | host tools, gcc/libc | `UPSTREAM_COMMIT` only |
+  | hostpkg | rust/host | `UPSTREAM_COMMIT` + packages feed pin |
+  | ccache | compiled objects (kernel, packages) | refreshed every run |
+
+  Changing `patches/` or `config/` keeps dl, toolchain and hostpkg; ccache covers recompilation. Each layer falls back to the newest older cache when its exact key misses.
 
 Only the `.itb` images are published (sysupgrade and recovery), each with its own `<name>.itb.sha256`.
 
