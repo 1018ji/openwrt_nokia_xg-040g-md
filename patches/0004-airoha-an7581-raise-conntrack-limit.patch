@@ -1,0 +1,19 @@
+From 76964bc864f17ef73276d3a86fab98d630febd47 Mon Sep 17 00:00:00 2001
+From: "yangyang.hou" <yangyang.hou@happyelements.com>
+Date: Sun, 29 Nov 2026 21:36:28 +0800
+Subject: [PATCH] airoha: an7581: raise conntrack limit
+
+nf_conntrack_max 65536 (the auto size for 512 MB is ~16k).
+---
+ .../airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf | 2 ++
+ 1 file changed, 2 insertions(+)
+ create mode 100644 target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf
+
+diff --git a/target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf b/target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf
+new file mode 100644
+index 0000000000..624e6f456b
+--- /dev/null
++++ b/target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf
+@@ -0,0 +1,2 @@
++# 512 MB of RAM: the auto-sized limit is only ~16k entries. 65536 entries cost ~20 MB.
++net.netfilter.nf_conntrack_max=65536

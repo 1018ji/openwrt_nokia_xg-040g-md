@@ -67,9 +67,10 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   name per MAC (`/etc/config/device_aliases`, kept across sysupgrade). Display only: DNS and DHCP
   assignment are untouched, DHCPv6 stays as upstream. Saving only raises the header's
   "Unsaved Changes" indicator; the usual Save & Apply applies it. Patch: `feed-patches/luci/`.
-- **First-boot defaults**: Simplified Chinese LuCI, timezone `CST-8` / `Asia/Shanghai`,
-  NTP `ntp.aliyun.com`, `ntp.tencent.com`, `cn.pool.ntp.org`, `ntp.ntsc.ac.cn`,
-  `nf_conntrack_max=65536`. Time is shown in 24-hour format (no 12/24h option exists).
+- **Conntrack limit**: `nf_conntrack_max=65536` (the automatic size for 512 MB is about 16k).
+- **LuCI language**: the Simplified Chinese translations are installed, but the language stays on
+  *auto* (browser). Timezone, NTP servers and 12/24-hour time keep the OpenWrt defaults and are set
+  under *System → System* (*Time Format* offers 12/24-hour).
 
 ## Not included
 
