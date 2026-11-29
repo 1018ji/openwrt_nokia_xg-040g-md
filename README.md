@@ -43,5 +43,6 @@ Only the `.itb` images are published (sysupgrade and recovery, both variants), e
 - The stock-layout `nokia_xg-040g-md` profile is removed (no PON calibration cells); only the UBI layout is supported.
 - Not taken from PonWrt: `980-revert-fraglist-gro-by-default` and `999-mt7530-trap-frames-to-conduit` (not PON-specific), and PonWrt's removal of `linux,usable-memory-range`.
 - Fullcone NAT (SONiC-style, per zone/protocol) comes from [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone), pinned in `versions.lock` and enabled by default on masquerading zones (`defaults.fullcone`, zone `fullcone`, optional `fullcone_proto`). It patches `nf_nat_core`; verify with PPE offload on the device. Its LuCI/fw3/iptables patches are not used.
+- Defaults: `nf_conntrack_max=65536`, timezone `CST-8` / `Asia/Shanghai`, NTP `ntp.aliyun.com`, `ntp.tencent.com`, `cn.pool.ntp.org`, `ntp.ntsc.ac.cn` (first boot only; OpenWrt shows 24-hour time, there is no 12/24h option).
 - Feeds `pon_drivers` / `pon_userspace` are pinned in `versions.lock`.
 - Flashing can brick the device. Back up the stock flash first.
