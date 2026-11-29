@@ -40,180 +40,25 @@ jobs:
           git -C "$luci" checkout -q FETCH_HEAD
           scripts/apply-feed-patches.sh luci "$luci"
 
+  # Host tools, toolchain and Rust get a job of their own (see stage.yml). Only useful
+  # when the cache is on; without it the build job does everything itself.
+  toolchain:
+    name: Toolchain and Rust
+    needs: patches
+    if: inputs.cache
+    uses: ./.github/workflows/stage.yml
+    with:
+      stage: toolchain
+      cache: true
+
   build:
     name: Build firmware
-    needs: patches
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-    env:
-      # Cache layers, most to least stable. Each is keyed only on what it depends on,
-      # so changing patches/ or config/ keeps the lower layers and ccache covers the rest.
-      #   dl         source tarballs         <- versions.lock
-      #   toolchain  host tools + gcc/libc   <- UPSTREAM_COMMIT
-      #   hostpkg    rust/host and the like  <- UPSTREAM_COMMIT + packages feed
-      #   ccache     compiled objects        <- content addressed, refreshed every run
-      DL_PATHS: openwrt/dl
-      TOOLCHAIN_PATHS: |
-        openwrt/staging_dir/host
-        openwrt/staging_dir/toolchain-*
-        openwrt/build_dir/host
-        openwrt/build_dir/toolchain-*
-      HOSTPKG_PATHS: |
-        openwrt/staging_dir/hostpkg
-        openwrt/build_dir/hostpkg
-      CCACHE_PATHS: openwrt/.ccache
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Compute version (YYYYMMDD.commit) and cache keys
-        id: ver
-        run: |
-          . ./versions.lock
-          {
-            echo "version=$(date -u +%Y%m%d).${GITHUB_SHA::7}"
-            echo "k_dl=dl-$(sha256sum versions.lock | cut -c1-16)"
-            echo "k_toolchain=toolchain-${UPSTREAM_COMMIT:0:12}"
-            echo "k_hostpkg=hostpkg-${UPSTREAM_COMMIT:0:12}-${PACKAGES_FEED_COMMIT:0:12}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Free build space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          sudo apt-get clean
-
-      - name: Install build dependencies
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache clang cmake cpio curl device-tree-compiler flex gawk \
-            gettext git g++-multilib gcc-multilib gperf help2man intltool \
-            libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev \
-            libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev \
-            libtool libyaml-dev lld llvm ninja-build p7zip-full patch pkgconf \
-            python3 python3-pip python3-ply python3-pyelftools python3-docutils \
-            qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
-            uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
-
-      - name: Prepare source (pinned upstream + patches + feeds list)
-        run: scripts/prepare.sh "$GITHUB_WORKSPACE/openwrt"
-
-      # --- restore caches (an exact-key miss falls back to the newest older one) ---
-      - name: Restore dl
-        id: c-dl
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.DL_PATHS }}
-          key: ${{ steps.ver.outputs.k_dl }}
-          restore-keys: dl-
-
-      - name: Restore toolchain
-        id: c-tc
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ steps.ver.outputs.k_toolchain }}
-          restore-keys: toolchain-
-
-      - name: Restore hostpkg
-        id: c-hp
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.HOSTPKG_PATHS }}
-          key: ${{ steps.ver.outputs.k_hostpkg }}
-          restore-keys: hostpkg-
-
-      - name: Restore ccache
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.CCACHE_PATHS }}
-          key: ccache-${{ github.run_id }}
-          restore-keys: ccache-
-
-      # --- configure and build, saving each layer as soon as it exists ---
-      - name: Install feeds (patching luci in between)
-        working-directory: openwrt
-        run: |
-          ./scripts/feeds update -a
-          ../scripts/apply-feed-patches.sh luci feeds/luci
-          ./scripts/feeds install -a
-
-      - name: Configure
-        working-directory: openwrt
-        run: |
-          cp ../config/xg-040g-md.config .config
-          if [ "${{ inputs.cache }}" = true ]; then echo 'CONFIG_CCACHE=y' >> .config; fi
-          make defconfig
-          grep -E '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md.*=y' .config
-
-      - name: Download sources
-        working-directory: openwrt
-        run: make download -j"$(nproc)"
-
-      - name: Save dl
-        if: always() && inputs.cache && steps.c-dl.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.DL_PATHS }}
-          key: ${{ steps.ver.outputs.k_dl }}
-
-      - name: Build host tools and toolchain
-        working-directory: openwrt
-        run: make tools/install toolchain/install -j"$(nproc)" || make tools/install toolchain/install -j1 V=s
-
-      - name: Save toolchain
-        if: inputs.cache && steps.c-tc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ steps.ver.outputs.k_toolchain }}
-
-      - name: Build host packages (rust)
-        working-directory: openwrt
-        run: make package/feeds/packages/rust/host/compile -j"$(nproc)" || echo "rust/host stage skipped; the main build will retry"
-
-      - name: Save hostpkg
-        if: inputs.cache && steps.c-hp.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.HOSTPKG_PATHS }}
-          key: ${{ steps.ver.outputs.k_hostpkg }}
-
-      - name: Build
-        working-directory: openwrt
-        env:
-          CCACHE_MAXSIZE: 2G
-        run: make -j"$(nproc)" || make -j1 V=s
-
-      - name: Save ccache
-        if: always() && inputs.cache
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.CCACHE_PATHS }}
-          key: ccache-${{ github.run_id }}
-
-      - name: Collect images (each .itb with its own .sha256)
-        run: |
-          mkdir release
-          cp -v openwrt/bin/targets/airoha/an7581/*nokia_xg-040g-md-ubi*.itb release/
-          cd release
-          ls ./*sysupgrade.itb   # fail if the firmware was not produced
-          for f in *.itb; do sha256sum "$f" > "$f.sha256"; done
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: xg-040g-md-${{ steps.ver.outputs.version }}
-          path: release/*
-          if-no-files-found: error
-          retention-days: 14
+    needs: [ patches, toolchain ]
+    if: ${{ !cancelled() && needs.patches.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.toolchain.result) }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      stage: build
+      cache: ${{ inputs.cache }}
 
   release:
     name: Create release

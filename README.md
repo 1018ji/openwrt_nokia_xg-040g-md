@@ -12,6 +12,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | `feed-patches/` | Patches applied to a feed after `feeds update` (luci: DHCPv4 hostnames, system info rows) |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
 | `.github/workflows/build.yml` | Manual build, optional release |
+| `.github/workflows/stage.yml` | One build stage (toolchain, or the full build), called twice by `build.yml` |
 
 ## Build locally (Linux)
 
@@ -42,6 +43,10 @@ The workflow runs only by hand: *Actions → Build Nokia XG-040G-MD → Run work
   | ccache | compiled objects | refreshed every run |
 
   Changing `patches/` or `config/` keeps the first three; ccache covers recompilation.
+  With the cache on, host tools, toolchain and Rust (the slow part: Rust and LLVM are compiled from
+  source, 2-3 hours on a hosted runner) run in a separate *Toolchain and Rust* job with its own
+  6-hour limit and are cached as soon as they finish; the *Build firmware* job then starts from them.
+  With the cache off, the build job does everything in one go.
   An exact-key miss falls back to the newest older cache of that layer.
 
 Only the `.itb` images (sysupgrade and recovery) are published, each with a `<name>.itb.sha256`.
