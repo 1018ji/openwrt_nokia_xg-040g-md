@@ -1,17 +1,21 @@
-From 75f714be48114e37706b0ed9fe0efcc7feff4086 Mon Sep 17 00:00:00 2001
+From 6f4964dc4d7ecb027208ec90d3eac89b6139ccac Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
-Date: Sun, 29 Nov 2026 20:18:42 +0800
-Subject: [PATCH] airoha: an7581: enable fullcone NAT by default on
- masquerading zones
+Date: Sun, 29 Nov 2026 23:02:03 +0800
+Subject: [PATCH] airoha: an7581: NAT defaults (fullcone on, conntrack limit
+ 65536)
 
-Fullcone itself (kernel, libnftnl, nftables, firewall4 patches) is imported
-by scripts/prepare.sh from the pinned openwrt-sonic-fullcone commit. This
-patch only fixes libnftnl's autotools regeneration (its Makefile.am is
-patched) and flips the default on for zones that masquerade.
+Fullcone itself (kernel, libnftnl, nftables and firewall4 patches) is
+imported by scripts/prepare.sh from the pinned openwrt-sonic-fullcone
+commit. This patch only
+ - fixes libnftnl's autotools regeneration (its Makefile.am is patched),
+ - enables fullcone globally and on every masquerading zone on first boot,
+ - raises nf_conntrack_max to 65536 (the automatic size for 512 MB is ~16k).
 ---
  package/libs/libnftnl/Makefile                    |  2 ++
+ .../base-files/etc/sysctl.d/99-conntrack-max.conf |  2 ++
  .../base-files/etc/uci-defaults/99-fullcone       | 15 +++++++++++++++
- 2 files changed, 17 insertions(+)
+ 3 files changed, 19 insertions(+)
+ create mode 100644 target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf
  create mode 100755 target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
 
 diff --git a/package/libs/libnftnl/Makefile b/package/libs/libnftnl/Makefile
@@ -27,6 +31,14 @@ index d1f162b499..093c086b15 100644
  PKG_BUILD_PARALLEL:=1
  PKG_BUILD_FLAGS:=lto
  
+diff --git a/target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf b/target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf
+new file mode 100644
+index 0000000000..624e6f456b
+--- /dev/null
++++ b/target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf
+@@ -0,0 +1,2 @@
++# 512 MB of RAM: the auto-sized limit is only ~16k entries. 65536 entries cost ~20 MB.
++net.netfilter.nf_conntrack_max=65536
 diff --git a/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
 new file mode 100755
 index 0000000000..bcdce2a1ce

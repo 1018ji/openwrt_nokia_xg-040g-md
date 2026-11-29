@@ -1,0 +1,376 @@
+From 8def2773897225b703e3e1c52d3ce6aa7499c362 Mon Sep 17 00:00:00 2001
+From: "yangyang.hou" <yangyang.hou@happyelements.com>
+Date: Sun, 29 Nov 2026 23:02:03 +0800
+Subject: [PATCH] net: airoha: PPE and NPU fixes from PonWrt
+
+Bounded NPU mailbox wait, NBQ selection for PPE egress on an external
+SerDes, a PPE bind-rate debugfs knob and the native L2B entry layout fix.
+These are not PON specific; they are grouped so each can be dropped or
+re-tested on its own when the base moves.
+---
+ ...26-net-airoha-npu-bound-mailbox-wait.patch |  47 +++++
+ ...BQ-for-PPE-egress-on-external-SerDes.patch |  30 ++++
+ ...iroha-expose-PPE-bind-rate-threshold.patch |  90 ++++++++++
+ ...t-airoha-fix-native-l2b-entry-layout.patch | 165 ++++++++++++++++++
+ 4 files changed, 332 insertions(+)
+ create mode 100644 target/linux/airoha/patches-6.18/926-net-airoha-npu-bound-mailbox-wait.patch
+ create mode 100644 target/linux/airoha/patches-6.18/927-net-airoha-select-NBQ-for-PPE-egress-on-external-SerDes.patch
+ create mode 100644 target/linux/airoha/patches-6.18/928-net-airoha-expose-PPE-bind-rate-threshold.patch
+ create mode 100644 target/linux/airoha/patches-6.18/930-net-airoha-fix-native-l2b-entry-layout.patch
+
+diff --git a/target/linux/airoha/patches-6.18/926-net-airoha-npu-bound-mailbox-wait.patch b/target/linux/airoha/patches-6.18/926-net-airoha-npu-bound-mailbox-wait.patch
+new file mode 100644
+index 0000000000..eff9ab77fa
+--- /dev/null
++++ b/target/linux/airoha/patches-6.18/926-net-airoha-npu-bound-mailbox-wait.patch
+@@ -0,0 +1,47 @@
++From: pbs05 <27010143+pbs05@users.noreply.github.com>
++Date: Tue, 15 Sep 2026 16:10:00 +0800
++Subject: [PATCH] net: airoha: bound NPU mailbox wait time
++
++Mailbox replies complete before the following PPE register handshake. A
++missing reply currently keeps bottom halves disabled for up to 100 seconds,
++which stalls networking and can trigger RCU watchdog reports.
++
++Use the same 100 ms bound as the PPE initialization handshake and report the
++function ID that failed.
++
++Signed-off-by: pbs05 <27010143+pbs05@users.noreply.github.com>
++---
++ drivers/net/ethernet/airoha/airoha_npu.c | 8 +++++++-
++ 1 file changed, 7 insertions(+), 1 deletion(-)
++
++--- a/drivers/net/ethernet/airoha/airoha_npu.c
+++++ b/drivers/net/ethernet/airoha/airoha_npu.c
++@@ -28,6 +28,7 @@
++  * is 16 bytes (INODE_TXRX_REG_ADDR). Keep headroom for future commands.
++  */
++ #define AIROHA_NPU_MBOX_SIZE			256
+++#define AIROHA_NPU_MBOX_TIMEOUT_US		(100 * USEC_PER_MSEC)
++ 
++ #define REG_NPU_LOCAL_SRAM		0x0
++ 
++@@ -202,7 +203,7 @@ static int __airoha_npu_send_msg(struct
++ 	ret = regmap_read_poll_timeout_atomic(npu->regmap,
++ 					      REG_CR_MBQ0_CTRL(3) + offset,
++ 					      val, (val & MBOX_MSG_DONE),
++-					      100, 100 * MSEC_PER_SEC);
+++					      100, AIROHA_NPU_MBOX_TIMEOUT_US);
++ 	if (!ret && FIELD_GET(MBOX_MSG_STATUS, val) != NPU_MBOX_SUCCESS)
++ 		ret = -EINVAL;
++ 
++@@ -213,6 +214,11 @@ static int __airoha_npu_send_msg(struct
++ 
++ 	spin_unlock_bh(&core->lock);
++ 
+++	if (ret == -ETIMEDOUT)
+++		dev_err_ratelimited(npu->dev,
+++				    "mailbox function %d timed out\n",
+++				    func_id);
+++
++ 	return ret;
++ }
++ 
+diff --git a/target/linux/airoha/patches-6.18/927-net-airoha-select-NBQ-for-PPE-egress-on-external-SerDes.patch b/target/linux/airoha/patches-6.18/927-net-airoha-select-NBQ-for-PPE-egress-on-external-SerDes.patch
+new file mode 100644
+index 0000000000..0167557f5f
+--- /dev/null
++++ b/target/linux/airoha/patches-6.18/927-net-airoha-select-NBQ-for-PPE-egress-on-external-SerDes.patch
+@@ -0,0 +1,30 @@
++From: pbs05 <27010143+pbs05@users.noreply.github.com>
++Subject: [PATCH] net: airoha: select NBQ for PPE egress on external SerDes
++
++GDM3 and GDM4 can each connect multiple net_devices through an external
++SerDes arbiter. The QDMA transmit path selects the net_device's NBQ, while
++PPE flow entries currently select NBQ 0 for direct GDM3/GDM4 egress.
++
++Observed IPv4 flow entries directed to GDM3 NBQ 5 and GDM4 NBQ 1 both
++carry NBQ 0. Program the net_device NBQ in those flow entries so PPE
++selects the same SerDes as the QDMA transmit path.
++
++Fixes: 7758cb462ff7 ("net: airoha: Introduce WAN device flag")
++Signed-off-by: pbs05 <27010143+pbs05@users.noreply.github.com>
++---
++ drivers/net/ethernet/airoha/airoha_ppe.c | 4 ++++
++ 1 file changed, 4 insertions(+)
++
++--- a/drivers/net/ethernet/airoha/airoha_ppe.c
+++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
++@@ -503,6 +503,10 @@ static int airoha_ppe_foe_entry_prepare(s
++ 			 */
++ 			if (airoha_is_lan_gdm_dev(dev))
++ 				val |= AIROHA_FOE_IB2_FAST_PATH;
+++			/* GDM3/GDM4 select their external SerDes through NBQ. */
+++			if (pse_port == FE_PSE_PORT_GDM3 ||
+++			    pse_port == FE_PSE_PORT_GDM4)
+++				val |= FIELD_PREP(AIROHA_FOE_IB2_NBQ, dev->nbq);
++ 			if (dsa_port >= 0)
++ 				val |= FIELD_PREP(AIROHA_FOE_IB2_NBQ,
++ 						  dsa_port);
+diff --git a/target/linux/airoha/patches-6.18/928-net-airoha-expose-PPE-bind-rate-threshold.patch b/target/linux/airoha/patches-6.18/928-net-airoha-expose-PPE-bind-rate-threshold.patch
+new file mode 100644
+index 0000000000..6dedfa7a70
+--- /dev/null
++++ b/target/linux/airoha/patches-6.18/928-net-airoha-expose-PPE-bind-rate-threshold.patch
+@@ -0,0 +1,90 @@
++Subject: [PATCH] net: airoha: expose the PPE bind rate threshold in debugfs
++
++airoha_ppe_hw_init() programs PPE_BIND_RATE to 0x1e, the packets-per-second
++threshold at which the PPE moves a flow entry from the UNBIND to the BIND
++state. The value is hardcoded, so tuning it requires a kernel rebuild.
++
++Add a writable ppe/bind_rate debugfs file that reports the L2B and L3
++thresholds and accepts "<l2b> <l3>" (or a single value applied to both)
++to reprogram PPE_BIND_RATE on every PPE instance.
++
++---
++--- a/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
+++++ b/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
++@@ -223,8 +223,76 @@ DEFINE_SHOW_ATTRIBUTE(airoha_ppe_debugfs_config);
++ 
+++static int airoha_ppe_debugfs_bind_rate_show(struct seq_file *m, void *private)
+++{
+++	struct airoha_ppe *ppe = m->private;
+++	unsigned int i;
+++
+++	for (i = 0; i < ppe->eth->soc->num_ppe; i++) {
+++		u32 rate = airoha_fe_rr(ppe->eth, REG_PPE_BIND_RATE(i));
+++
+++		seq_printf(m, "ppe%u: l2b=%lu l3=%lu\n", i,
+++			   FIELD_GET(PPE_BIND_RATE_L2B_BIND_MASK, rate),
+++			   FIELD_GET(PPE_BIND_RATE_BIND_MASK, rate));
+++	}
+++
+++	return 0;
+++}
+++
+++static int airoha_ppe_debugfs_bind_rate_open(struct inode *inode,
+++					     struct file *file)
+++{
+++	return single_open(file, airoha_ppe_debugfs_bind_rate_show,
+++			   inode->i_private);
+++}
+++
+++static ssize_t airoha_ppe_debugfs_bind_rate_write(struct file *file,
+++						  const char __user *user_buf,
+++						  size_t count, loff_t *ppos)
+++{
+++	struct seq_file *m = file->private_data;
+++	struct airoha_ppe *ppe = m->private;
+++	unsigned int l2b, l3, i;
+++	char buf[32];
+++	int ret;
+++
+++	if (count >= sizeof(buf))
+++		return -EINVAL;
+++	if (copy_from_user(buf, user_buf, count))
+++		return -EFAULT;
+++	buf[count] = '\0';
+++
+++	ret = sscanf(buf, "%u %u", &l2b, &l3);
+++	if (ret == 1)
+++		l3 = l2b;
+++	else if (ret != 2)
+++		return -EINVAL;
+++	if (l2b > 0xffff || l3 > 0xffff)
+++		return -ERANGE;
+++
+++	for (i = 0; i < ppe->eth->soc->num_ppe; i++)
+++		airoha_fe_rmw(ppe->eth, REG_PPE_BIND_RATE(i),
+++			      PPE_BIND_RATE_L2B_BIND_MASK |
+++			      PPE_BIND_RATE_BIND_MASK,
+++			      FIELD_PREP(PPE_BIND_RATE_L2B_BIND_MASK, l2b) |
+++			      FIELD_PREP(PPE_BIND_RATE_BIND_MASK, l3));
+++
+++	return count;
+++}
+++
+++static const struct file_operations airoha_ppe_debugfs_bind_rate_fops = {
+++	.owner = THIS_MODULE,
+++	.open = airoha_ppe_debugfs_bind_rate_open,
+++	.read = seq_read,
+++	.llseek = seq_lseek,
+++	.release = single_release,
+++	.write = airoha_ppe_debugfs_bind_rate_write,
+++};
+++
++ int airoha_ppe_debugfs_init(struct airoha_ppe *ppe)
++ {
++ 	ppe->debugfs_dir = debugfs_create_dir("ppe", NULL);
++ 	debugfs_create_file("config", 0444, ppe->debugfs_dir, ppe,
++ 			    &airoha_ppe_debugfs_config_fops);
+++	debugfs_create_file("bind_rate", 0644, ppe->debugfs_dir, ppe,
+++			    &airoha_ppe_debugfs_bind_rate_fops);
++ 	debugfs_create_file("entries", 0444, ppe->debugfs_dir, ppe,
++ 			    &airoha_ppe_debugfs_foe_all_fops);
+diff --git a/target/linux/airoha/patches-6.18/930-net-airoha-fix-native-l2b-entry-layout.patch b/target/linux/airoha/patches-6.18/930-net-airoha-fix-native-l2b-entry-layout.patch
+new file mode 100644
+index 0000000000..193e21c1bf
+--- /dev/null
++++ b/target/linux/airoha/patches-6.18/930-net-airoha-fix-native-l2b-entry-layout.patch
+@@ -0,0 +1,165 @@
++From: liujixings <liujixings@outlook.com>
++Subject: [PATCH] net: airoha: preserve native AN7581 L2B ingress keys
++
++Native L2B entries use a different layout from the software bridge
++profile and IPv4 entries. Writing the template ib2 at offset 16 corrupts
++the learned source MAC; the native forwarding control is at offset 44.
++Keep the template and IPv4/IPv6 subflow paths unchanged. Add a distinct
++native layout, preserve its learned key, and decode it consistently.
++Do not redirect native entries through an unverified NPU stats layout.
++
++Signed-off-by: liujixings <liujixings@outlook.com>
++---
++--- a/drivers/net/ethernet/airoha/airoha_eth.h
+++++ b/drivers/net/ethernet/airoha/airoha_eth.h
++@@ -388,6 +388,26 @@
++ 	struct airoha_foe_mac_info l2;
++ };
++ 
+++/* AN7581 native L2B hardware entry. Keep bridge as the software template. */
+++struct airoha_foe_l2b {
+++	u32 dest_mac_hi;
+++	u16 ingress_vlan;
+++	u16 dest_mac_lo;
+++	u32 key;
+++	u32 src_mac_hi;
+++	u16 reserved0;
+++	u16 src_mac_lo;
+++	u32 reserved1[4];
+++	u32 data;
+++	u32 ib2;
+++	u16 vlan1;
+++	u16 etype;
+++	u32 reserved2;
+++	u16 vlan2;
+++	u16 reserved3;
+++	u32 reserved4;
+++};
+++
++ struct airoha_foe_ipv4_tuple {
++ 	u32 src_ip;
++ 	u32 dest_ip;
++@@ -464,6 +484,7 @@
++ 			u32 ib1;
++ 			union {
++ 				struct airoha_foe_bridge bridge;
+++				struct airoha_foe_l2b l2b;
++ 				struct airoha_foe_ipv4 ipv4;
++ 				struct airoha_foe_ipv4_dslite dslite;
++ 				struct airoha_foe_ipv6 ipv6;
++@@ -473,6 +494,12 @@
++ 		u8 data[PPE_ENTRY_SIZE];
++ 	};
++ };
+++
+++static_assert(offsetof(struct airoha_foe_entry, l2b.src_mac_hi) == 16);
+++static_assert(offsetof(struct airoha_foe_entry, l2b.data) == 40);
+++static_assert(offsetof(struct airoha_foe_entry, l2b.ib2) == 44);
+++static_assert(offsetof(struct airoha_foe_entry, l2b.vlan1) == 48);
+++static_assert(sizeof(struct airoha_foe_entry) == PPE_ENTRY_SIZE);
++ 
++ struct airoha_foe_stats {
++ 	u32 bytes;
++--- a/drivers/net/ethernet/airoha/airoha_ppe.c
+++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
++@@ -749,6 +749,10 @@
++ 	int ppe_num_stats_entries;
++ 	u8 nbq;
++ 
+++	/* No verified NPU counter layout for native AN7581 L2B entries. */
+++	if (airoha_is_7581(ppe->eth) && type == PPE_PKT_TYPE_BRIDGE)
+++		return;
+++
++ 	ppe_num_stats_entries = airoha_ppe_get_total_num_stats_entries(ppe);
++ 	if (ppe_num_stats_entries < 0)
++ 		return;
++@@ -1022,6 +1026,15 @@
++ 	hwe.ib1 = (hwe.ib1 & mask) | (e->data.ib1 & ~mask);
++ 
++ 	type = FIELD_GET(AIROHA_FOE_IB1_BIND_PACKET_TYPE, hwe.ib1);
+++	if (airoha_is_7581(ppe->eth) && type == PPE_PKT_TYPE_BRIDGE) {
+++		/* Preserve the hardware-learned ingress key, including source MAC. */
+++		hwe.l2b.data = e->data.bridge.data;
+++		hwe.l2b.ib2 = e->data.bridge.ib2;
+++		hwe.l2b.vlan1 = e->data.bridge.l2.common.vlan1;
+++		hwe.l2b.vlan2 = e->data.bridge.l2.common.vlan2;
+++		hwe.l2b.etype = e->data.bridge.l2.common.etype;
+++		goto commit;
+++	}
++ 	if (type >= PPE_PKT_TYPE_IPV6_ROUTE_3T) {
++ 		memcpy(&hwe.ipv6.l2, &e->data.bridge.l2, sizeof(hwe.ipv6.l2));
++ 		hwe.ipv6.ib2 = e->data.bridge.ib2;
++@@ -1040,6 +1053,7 @@
++ 	}
++ 
++ 	hwe.bridge.data = e->data.bridge.data;
+++commit:
++ 	airoha_ppe_foe_commit_entry(ppe, &hwe, hash, rx_wlan);
++ 
++ 	return 0;
++@@ -1065,6 +1079,12 @@
++ 	state = FIELD_GET(AIROHA_FOE_IB1_BIND_STATE, hwe->ib1);
++ 	if (state == AIROHA_FOE_STATE_BIND)
++ 		goto unlock;
+++
+++	/* Native L2B uses its learned key, not an IPv4/L4 software hash bucket. */
+++	if (airoha_is_7581(ppe->eth) &&
+++	    FIELD_GET(AIROHA_FOE_IB1_BIND_PACKET_TYPE, hwe->ib1) ==
+++	    PPE_PKT_TYPE_BRIDGE)
+++		goto l2_lookup;
++ 
++ 	index = airoha_ppe_foe_get_entry_hash(ppe, hwe);
++ 	hlist_for_each_entry_safe(e, n, &ppe->foe_flow[index], list) {
++@@ -1088,6 +1108,7 @@
++ 	if (commit_done)
++ 		goto unlock;
++ 
+++l2_lookup:
++ 	airoha_ppe_foe_set_bridge_addrs(&br, eth_hdr(skb));
++ 	e = rhashtable_lookup_fast(&ppe->l2_flows, &br,
++ 				   airoha_l2_flow_table_params);
++@@ -1471,7 +1492,14 @@
++ 	struct airoha_eth *eth = ppe->eth;
++ 	int ppe_num_stats_entries;
++ 	struct airoha_npu *npu;
+++	struct airoha_foe_entry *hwe;
++ 	u32 index;
+++
+++	hwe = ppe->foe + hash * sizeof(*hwe);
+++	if (airoha_is_7581(eth) &&
+++	    FIELD_GET(AIROHA_FOE_IB1_BIND_PACKET_TYPE, READ_ONCE(hwe->ib1)) ==
+++	    PPE_PKT_TYPE_BRIDGE)
+++		return;
++ 
++ 	ppe_num_stats_entries = airoha_ppe_get_total_num_stats_entries(ppe);
++ 	if (ppe_num_stats_entries < 0)
++--- a/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
+++++ b/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
++@@ -61,6 +61,7 @@
++ 		const char *state_str, *type_str = "UNKNOWN";
++ 		void *src_addr = NULL, *dest_addr = NULL;
++ 		u16 *src_port = NULL, *dest_port = NULL;
+++		struct airoha_foe_mac_info_common native_l2 = {};
++ 		struct airoha_foe_mac_info_common *l2;
++ 		unsigned char h_source[ETH_ALEN] = {};
++ 		struct airoha_foe_stats64 stats = {};
++@@ -133,7 +134,18 @@
++ 			break;
++ 		}
++ 
++-		if (type >= PPE_PKT_TYPE_IPV6_ROUTE_3T) {
+++		if (airoha_is_7581(ppe->eth) && type == PPE_PKT_TYPE_BRIDGE) {
+++			data = hwe->l2b.data;
+++			ib2 = hwe->l2b.ib2;
+++			native_l2.dest_mac_hi = hwe->l2b.dest_mac_hi;
+++			native_l2.dest_mac_lo = hwe->l2b.dest_mac_lo;
+++			native_l2.src_mac_hi = hwe->l2b.src_mac_hi;
+++			native_l2.vlan1 = hwe->l2b.vlan1;
+++			native_l2.vlan2 = hwe->l2b.vlan2;
+++			native_l2.etype = hwe->l2b.etype;
+++			l2 = &native_l2;
+++			*((__be16 *)&h_source[4]) = cpu_to_be16(hwe->l2b.src_mac_lo);
+++		} else if (type >= PPE_PKT_TYPE_IPV6_ROUTE_3T) {
++ 			data = hwe->ipv6.data;
++ 			ib2 = hwe->ipv6.ib2;
++ 			l2 = &hwe->ipv6.l2;

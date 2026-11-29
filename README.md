@@ -7,9 +7,9 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | Path | What |
 | --- | --- |
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
-| `patches/` | `git am` series: kernel xPON, device (DTS + board), fullcone glue, system defaults |
+| `patches/` | `git am` series: PCS/eth/PPE kernel patches for xPON, device (DTS + board), NAT defaults, cpuinfo |
 | `config/xg-040g-md.config` | Minimal build config; `make defconfig` expands it |
-| `feed-patches/` | Patches applied to a feed after `feeds update` (luci: status page additions) |
+| `feed-patches/` | Patches applied to a feed after `feeds update` (luci: DHCPv4 hostnames, system info rows) |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
 | `.github/workflows/build.yml` | Manual build, optional release |
 
@@ -19,7 +19,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 scripts/prepare.sh                                   # -> ./openwrt
 cd openwrt
 ./scripts/feeds update -a
-../scripts/apply-feed-patches.sh luci feeds/luci      # editable DHCPv4 hostnames
+../scripts/apply-feed-patches.sh luci feeds/luci      # status page: hostnames, temperature, PPE
 ./scripts/feeds install -a
 cp ../config/xg-040g-md.config .config && make defconfig
 make download -j$(nproc) && make -j$(nproc)

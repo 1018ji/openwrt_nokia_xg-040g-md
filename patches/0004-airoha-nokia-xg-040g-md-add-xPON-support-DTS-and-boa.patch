@@ -1,6 +1,6 @@
-From 30f885b107490065d7fba944c8da1d941c8cb236 Mon Sep 17 00:00:00 2001
+From 5a486c35af4b44eed1aa797c5619913a96342846 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
-Date: Sun, 29 Nov 2026 16:13:37 +0800
+Date: Sun, 29 Nov 2026 23:02:03 +0800
 Subject: [PATCH] airoha: nokia xg-040g-md: add xPON support (DTS and board)
 
 xPON MAC node, EN7572 optical front end, PON pinmux and calibration/serial

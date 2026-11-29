@@ -1,0 +1,218 @@
+LuCI status page: temperature, architecture with core count, PPE flow table.
+
+Three rows on the System box; a value that cannot be read is left out.
+ - Temperature: "CPU: x °C, PON: y °C". CPU is the cpu-thermal zone in
+   /sys/class/thermal; PON is `ponctl --device <pon.@xpon[0].device> status
+   --json` (frontend.temperature_celsius).
+ - Architecture: the CPU model with the core count, "ARMv8 Processor rev 4
+   (v8l) x 4". The model needs the arm64 cpuinfo kernel patch.
+ - PPE flow table (bound/total): "PPE0: b/t, PPE1: b/t[, DRAM: b/t]", from
+   /usr/libexec/luci-ppe-summary which reads /sys/kernel/debug/ppe/entries.
+
+diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
+index 8f02a57..5f75b23 100644
+--- a/modules/luci-base/po/zh_Hans/base.po
++++ b/modules/luci-base/po/zh_Hans/base.po
+@@ -16873,3 +16873,11 @@ msgstr "仅允许汉字、英文字母、数字、空格、- 和 _。"
+ #: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
+ msgid "You do not have permission to edit hostnames."
+ msgstr "您没有编辑主机名的权限。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++msgid "Temperature"
++msgstr "温度"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++msgid "PPE flow table (bound/total)"
++msgstr "PPE 流表（已绑定/总条目数）"
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+index 3a2d2f1..206c65c 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+@@ -25,6 +25,71 @@ var callSystemInfo = rpc.declare({
+ 	method: 'info'
+ });
+ 
++// Temperatures: the CPU zone from sysfs, the optical front end from ponctl
++function readCpuTemp() {
++	var zones = [ 0, 1, 2, 3 ].map(function(n) {
++		var base = '/sys/class/thermal/thermal_zone' + n;
++
++		return Promise.all([
++			L.resolveDefault(fs.read(base + '/type'), ''),
++			L.resolveDefault(fs.read(base + '/temp'), '')
++		]).then(function(r) {
++			var milli = parseInt(r[1], 10);
++
++			return isNaN(milli) ? null : { type: String(r[0]).trim(), temp: milli / 1000 };
++		});
++	});
++
++	return Promise.all(zones).then(function(list) {
++		list = list.filter(function(z) { return z; });
++
++		return (list.filter(function(z) { return z.type == 'cpu-thermal'; })[0] || list[0] || {}).temp;
++	});
++}
++
++function readPonTemp() {
++	var line = uci.sections('pon', 'xpon')[0];
++
++	if (!line || !line.device)
++		return Promise.resolve(null);
++
++	return L.resolveDefault(fs.exec_direct('/usr/sbin/ponctl',
++		[ '--device', line.device, 'status', '--json' ]), null).then(function(out) {
++		try {
++			var celsius = JSON.parse(out).frontend.temperature_celsius;
++
++			return typeof(celsius) == 'number' ? celsius : null;
++		}
++		catch (e) {
++			return null;
++		}
++	});
++}
++
++// Number of online CPU cores, from /proc/cpuinfo
++function readCpuCores() {
++	return L.resolveDefault(fs.read('/proc/cpuinfo'), '').then(function(text) {
++		var cores = String(text).split('\n').filter(function(line) {
++			return /^processor\s*:/.test(line);
++		}).length;
++
++		return cores || null;
++	});
++}
++
++// "PPE0: bound/total, PPE1: bound/total[, DRAM: bound/total]", empty without PPE
++function readPpeSummary() {
++	return L.resolveDefault(fs.exec_direct('/usr/libexec/luci-ppe-summary'), '').then(function(text) {
++		return String(text || '').trim();
++	});
++}
++
++function loadTemperatures() {
++	return L.resolveDefault(uci.load('pon'), null).then(function() {
++		return Promise.all([ readCpuTemp(), readPonTemp() ]);
++	});
++}
++
+ return baseclass.extend({
+ 	title: _('System'),
+ 
+@@ -34,7 +99,10 @@ return baseclass.extend({
+ 			L.resolveDefault(callSystemInfo(), {}),
+ 			L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
+ 			L.resolveDefault(callGetUnixtime(), 0),
+-			uci.load('system')
++			uci.load('system'),
++			L.resolveDefault(loadTemperatures(), []),
++			L.resolveDefault(readCpuCores(), null),
++			L.resolveDefault(readPpeSummary(), '')
+ 		]);
+ 	},
+ 
+@@ -42,7 +110,10 @@ return baseclass.extend({
+ 		var boardinfo   = data[0],
+ 		    systeminfo  = data[1],
+ 		    luciversion = data[2],
+-		    unixtime    = data[3];
++		    unixtime    = data[3],
++		    temps       = data[5],
++		    cores       = data[6],
++		    ppe         = data[7];
+ 
+ 		luciversion = luciversion.branch + ' ' + luciversion.revision;
+ 
+@@ -65,7 +136,7 @@ return baseclass.extend({
+ 		var fields = [
+ 			_('Hostname'),         boardinfo.hostname,
+ 			_('Model'),            boardinfo.model,
+-			_('Architecture'),     boardinfo.system,
++			_('Architecture'),     (boardinfo.system && cores) ? '%s x %d'.format(boardinfo.system, cores) : boardinfo.system,
+ 			_('Target Platform'),  (L.isObject(boardinfo.release) ? boardinfo.release.target : ''),
+ 			_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),
+ 			_('Kernel Version'),   boardinfo.kernel,
+@@ -78,6 +149,18 @@ return baseclass.extend({
+ 			) : null
+ 		];
+ 
++		var temperature = [ [ 'CPU', temps[0] ], [ 'PON', temps[1] ] ].filter(function(item) {
++			return typeof(item[1]) == 'number';
++		}).map(function(item) {
++			return '%s: %.1f °C'.format(item[0], item[1]);
++		}).join(', ');
++
++		if (temperature)
++			fields.push(_('Temperature'), temperature);
++
++		if (ppe)
++			fields.push(_('PPE flow table (bound/total)'), ppe);
++
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		for (var i = 0; i < fields.length; i += 2) {
+diff --git a/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
+new file mode 100755
+index 0000000..dd95a83
+--- /dev/null
++++ b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
+@@ -0,0 +1,31 @@
++#!/bin/sh
++# Summarise the Airoha PPE flow table as "PPE0: bound/total, PPE1: ..., DRAM: ...".
++# Prints nothing when the table is not available (no PPE, debugfs not mounted).
++entries=/sys/kernel/debug/ppe/entries
++
++[ -r "$entries" ] || exit 0
++
++awk '
++	function hex(s,   i, n) {
++		n = 0
++		s = tolower(s)
++		for (i = 1; i <= length(s); i++)
++			n = n * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1
++		return n
++	}
++	function seg(name, e) {
++		return sprintf("%s: %d/%d", name, b[e], t[e])
++	}
++	# Lines are "<hex index> <state> <type> ..."; indexes below 8192 belong to
++	# PPE0, below 16384 to PPE1 and the rest to the shared DRAM table.
++	/^[0-9a-fA-F]+ / && ($3 == "IPv4" || $3 == "IPv6") {
++		i = hex($1)
++		e = (i < 8192) ? 0 : (i < 16384) ? 1 : 2
++		t[e]++
++		if ($2 == "BND") b[e]++
++	}
++	END {
++		printf("%s, %s", seg("PPE0", 0), seg("PPE1", 1))
++		if (t[2]) printf(", %s", seg("DRAM", 2))
++	}
++' "$entries" 2>/dev/null
+diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+index b8af588..41cf41e 100644
+--- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
++++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+@@ -2,14 +2,20 @@
+ 	"luci-mod-status-index": {
+ 		"description": "Grant access to main status display",
+ 		"read": {
+-			"uci": [ "device_aliases" ],
++			"uci": [ "device_aliases", "pon" ],
+ 			"file": {
+ 				"/etc/board.json": [ "read" ],
++				"/proc/cpuinfo": [ "read" ],
++				"/sys/class/thermal/thermal_zone*/type": [ "read" ],
++				"/sys/class/thermal/thermal_zone*/temp": [ "read" ],
++				"/usr/sbin/ponctl --device * status --json": [ "exec" ],
++				"/usr/libexec/luci-ppe-summary": [ "exec" ],
+ 				"/proc/sys/net/netfilter/nf_conntrack_count": [ "read" ],
+ 				"/proc/sys/net/netfilter/nf_conntrack_max": [ "read" ],
+ 				"/www/luci-static/resources/view/status/include": [ "list" ]
+ 			},
+ 			"ubus": {
++				"cgi-io": [ "exec" ],
+ 				"luci": [ "getVersion", "getUnixtime", "getOdhcp6cStats" ],
+ 				"file": [ "list", "read" ],
+ 				"system": [ "board", "info" ]

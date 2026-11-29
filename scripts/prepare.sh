@@ -34,7 +34,8 @@ owrt_git() { git -C "$dest" -c user.name=ci -c user.email=ci@localhost "$@"; }
 
 # 1 + 2: upstream and our patch series
 fetch https://github.com/openwrt/openwrt.git "$UPSTREAM_COMMIT" "$dest"
-owrt_git am --committer-date-is-author-date "$root"/patches/*.patch
+patches=("$root"/patches/*.patch)
+owrt_git am --committer-date-is-author-date "${patches[@]}"
 
 # 3: fullcone patch files from openwrt-sonic-fullcone, committed as one change
 tmp="$(mktemp -d)"
@@ -42,10 +43,10 @@ trap 'rm -rf "$tmp"' EXIT
 sonic="$tmp/sonic"
 fetch https://github.com/mufeng05/openwrt-sonic-fullcone.git "$SONIC_FULLCONE_COMMIT" "$sonic"
 
-put target/linux/generic/hack-6.18          "$sonic"/kernel/98[4-7]-*.patch
-put package/libs/libnftnl/patches           "$sonic"/patches/libnftnl/*.patch
-put package/network/utils/nftables/patches  "$sonic"/patches/nftables/*.patch
-put package/network/config/firewall4/patches "$sonic"/firewall/firewall4/001-sonic-fullcone.patch
+put target/linux/generic/hack-6.18            "$sonic"/kernel/98[4-7]-*.patch
+put package/libs/libnftnl/patches             "$sonic"/patches/libnftnl/*.patch
+put package/network/utils/nftables/patches    "$sonic"/patches/nftables/*.patch
+put package/network/config/firewall4/patches  "$sonic"/firewall/firewall4/001-sonic-fullcone.patch
 owrt_git add -A
 owrt_git commit -q -m "fullcone: import openwrt-sonic-fullcone $SONIC_FULLCONE_COMMIT"
 
@@ -61,13 +62,13 @@ owrt_git commit -q -m "luci-app-airoha-npu: import $NPU_UI_COMMIT"
 # 5: feeds, all pinned (replaces the floating default list)
 feed() { echo "src-git $1 $2^$3"; }
 {
-	feed packages     https://github.com/openwrt/packages.git           "$PACKAGES_FEED_COMMIT"
-	feed luci         https://github.com/openwrt/luci.git               "$LUCI_FEED_COMMIT"
-	feed routing      https://github.com/openwrt/routing.git            "$ROUTING_FEED_COMMIT"
-	feed telephony    https://github.com/openwrt/telephony.git          "$TELEPHONY_FEED_COMMIT"
-	feed video        https://github.com/openwrt/video.git              "$VIDEO_FEED_COMMIT"
-	feed pon_drivers  https://github.com/pbs05/openwrt-pon-drivers.git  "$PON_DRIVERS_COMMIT"
-	feed pon_userspace https://github.com/pbs05/openwrt-pon-userspace.git "$PON_USERSPACE_COMMIT"
+	feed packages       https://github.com/openwrt/packages.git             "$PACKAGES_FEED_COMMIT"
+	feed luci           https://github.com/openwrt/luci.git                 "$LUCI_FEED_COMMIT"
+	feed routing        https://github.com/openwrt/routing.git              "$ROUTING_FEED_COMMIT"
+	feed telephony      https://github.com/openwrt/telephony.git            "$TELEPHONY_FEED_COMMIT"
+	feed video          https://github.com/openwrt/video.git                "$VIDEO_FEED_COMMIT"
+	feed pon_drivers    https://github.com/pbs05/openwrt-pon-drivers.git    "$PON_DRIVERS_COMMIT"
+	feed pon_userspace  https://github.com/pbs05/openwrt-pon-userspace.git  "$PON_USERSPACE_COMMIT"
 } > "$dest/feeds.conf.default"
 
-echo "prepared $dest: openwrt ${UPSTREAM_COMMIT:0:10} + $(ls "$root"/patches/*.patch | wc -l) patches + fullcone ${SONIC_FULLCONE_COMMIT:0:7}"
+echo "prepared $dest: openwrt ${UPSTREAM_COMMIT:0:10} + ${#patches[@]} patches + fullcone ${SONIC_FULLCONE_COMMIT:0:7}"

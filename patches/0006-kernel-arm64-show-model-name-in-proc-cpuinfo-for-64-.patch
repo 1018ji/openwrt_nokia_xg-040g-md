@@ -1,12 +1,12 @@
-From b14f3c07ab27458e6acc3b96c64a7a9526f0d6c9 Mon Sep 17 00:00:00 2001
+From d35bb5146b5cc1afa7ba94fe959bb54176dc84a5 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
-Date: Sun, 29 Nov 2026 22:54:52 +0800
+Date: Sun, 29 Nov 2026 23:02:03 +0800
 Subject: [PATCH] kernel: arm64: show "model name" in /proc/cpuinfo for 64-bit
  tasks
 
 Upstream only prints it for 32-bit tasks. With it, procd's "system board"
-reports "ARMv8 Processor rev N (v8l)" for the Architecture field of the
-LuCI status page. Taken from ImmortalWrt (hack-6.18/312).
+reports "ARMv8 Processor rev N (v8l)", which the LuCI status page shows as
+the Architecture. Taken from ImmortalWrt (hack-6.18/312).
 ---
  ...el-name-in-proc-cpuinfo-for-64bit-ta.patch | 38 +++++++++++++++++++
  1 file changed, 38 insertions(+)
