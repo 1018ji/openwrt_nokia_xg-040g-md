@@ -1,22 +1,19 @@
-From d59d61430fa2fc7eb1b258117f3e03645cc76e7c Mon Sep 17 00:00:00 2001
+From 52b047defca9f497d049a2254d258415e81fc6b5 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 23:02:03 +0800
-Subject: [PATCH] airoha: an7581: NAT defaults (fullcone on, conntrack limit
- 65536)
+Subject: [PATCH] airoha: an7581: NAT build fix and conntrack limit
 
 Fullcone itself (kernel, libnftnl, nftables and firewall4 patches) is
 imported by scripts/prepare.sh from the pinned openwrt-sonic-fullcone
 commit. This patch only
  - fixes libnftnl's autotools regeneration (its Makefile.am is patched),
- - enables fullcone globally and on every masquerading zone on first boot,
  - raises nf_conntrack_max to 65536 (the automatic size for 512 MB is ~16k).
+Fullcone is switched on by the first-boot defaults script.
 ---
- package/libs/libnftnl/Makefile                    |  2 ++
- .../base-files/etc/sysctl.d/99-conntrack-max.conf |  2 ++
- .../base-files/etc/uci-defaults/99-fullcone       | 15 +++++++++++++++
- 3 files changed, 19 insertions(+)
+ package/libs/libnftnl/Makefile                                  | 2 ++
+ .../airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf | 2 ++
+ 2 files changed, 4 insertions(+)
  create mode 100644 target/linux/airoha/an7581/base-files/etc/sysctl.d/99-conntrack-max.conf
- create mode 100755 target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
 
 diff --git a/package/libs/libnftnl/Makefile b/package/libs/libnftnl/Makefile
 index d1f162b499..093c086b15 100644
@@ -39,24 +36,3 @@ index 0000000000..624e6f456b
 @@ -0,0 +1,2 @@
 +# 512 MB of RAM: the auto-sized limit is only ~16k entries. 65536 entries cost ~20 MB.
 +net.netfilter.nf_conntrack_max=65536
-diff --git a/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
-new file mode 100755
-index 0000000000..bcdce2a1ce
---- /dev/null
-+++ b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-fullcone
-@@ -0,0 +1,15 @@
-+#!/bin/sh
-+# First boot: enable fullcone NAT globally and on every masquerading zone.
-+. /lib/functions.sh
-+
-+enable_zone_fullcone() {
-+	local zone="$1" masq
-+	config_get_bool masq "$zone" masq 0
-+	[ "$masq" = 1 ] && uci -q set "firewall.$zone.fullcone=1"
-+}
-+
-+config_load firewall
-+uci -q set firewall.@defaults[0].fullcone=1
-+config_foreach enable_zone_fullcone zone
-+uci -q commit firewall
-+exit 0

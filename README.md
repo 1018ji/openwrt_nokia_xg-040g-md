@@ -7,7 +7,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | Path | What |
 | --- | --- |
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
-| `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), NAT defaults, cpuinfo |
+| `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), NAT build fix and conntrack limit, cpuinfo, first-boot defaults |
 | `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo), pon_userspace (ip-tiny) |
 | `config/xg-040g-md.config` | Seed for `make defconfig`, grouped by topic |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
@@ -80,9 +80,15 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   - on the System box: *Temperature* (`CPU: x °C, PON: y °C`), *Architecture* with the core count
     (`ARMv8 Processor rev 4 (v8l) x 4`) and *PPE flow table (bound/total)*. A value that cannot be
     read is omitted. The architecture string needs the arm64 cpuinfo "model name" kernel patch.
-- **LuCI language** stays on *auto* (browser) although the Simplified Chinese translations are
-  installed. Timezone, NTP servers and 12/24-hour time keep the OpenWrt defaults and are set under
-  *System → System*.
+- **First-boot defaults** (`99-custom-defaults`, one script; edit the values in it to change them; it runs
+  again after a factory reset, not after a sysupgrade that keeps the configuration):
+  - LAN `192.168.100.1/24`, IPv6 prefix assignment length 64
+  - DHCPv4 pool start 100, limit 150 (100 to 249), 30 minute leases
+  - DHCPv6, router advertisements and the NDP proxy disabled on LAN (so LAN clients get no IPv6 address
+    until router advertisements are switched on again)
+  - timezone `Asia/Shanghai`, 24-hour clock, NTP `ntp.aliyun.com` and `ntp1.aliyun.com`
+  - LuCI in Simplified Chinese, Bootstrap theme
+  - fullcone NAT on globally and on every masquerading zone
 
 ## Not included
 
