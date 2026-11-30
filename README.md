@@ -94,6 +94,9 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   `feed-patches/luci/0003` if wireless is ever used.
 - Kernel cgroups, the net/user/time namespaces and POSIX mqueues. `procd-ujail` is kept; it only needs the
   base namespace support plus the UTS, IPC and PID namespaces.
+- The kernel symbol table (`KALLSYMS`, about 1 MB unpacked): oops traces show raw addresses only. Turn it
+  back on in `config/xg-040g-md.config` when debugging a crash. Also off: `KERNEL_WERROR` (a new compiler
+  warning must not break the build) and Dropbear's hardware security key (FIDO) support.
 - Multicast routing (no IPTV), the Dropbear client, agent and remote forwarding, and a few busybox
   applets (brctl, swap, loop and cifs mounts, netmsg).
 - USB drivers (usb-core, xhci, usb3, storage, filesystems, port LED). The USB port is power-only:
