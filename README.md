@@ -8,10 +8,11 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | --- | --- |
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
 | `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), NAT build fix and conntrack limit, first-boot defaults |
-| `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo), pon_userspace (ip-tiny) |
+| `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo), packages (Rust with the prebuilt LLVM), pon_userspace (ip-tiny) |
 | `config/xg-040g-md.config` | Seed for `make defconfig`, grouped by topic |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
 | `scripts/apply-feed-patches.sh` | Apply every `feed-patches/<feed>` to `<feeds-dir>/<feed>`; safe to re-run |
+| `scripts/fetch-rust-llvm.sh` | Fetch Rust's prebuilt LLVM early in the workflow and fail there if it is gone |
 | `scripts/check-feed-patches.sh` | Check those patches against the pinned feed commits, without `feeds update` |
 | `.github/workflows/build.yml` | Manual build and optional release |
 | `.github/workflows/stage.yml` | One build stage (toolchain, or the full build), called twice by `build.yml` |
@@ -39,16 +40,15 @@ The workflow runs only by hand: *Actions → Build Nokia XG-040G-MD → Run work
 
   | layer | contents | key depends on |
   | --- | --- | --- |
-  | dl | source tarballs | `versions.lock` |
+  | dl | source tarballs, Rust's prebuilt LLVM | `versions.lock`, the packages feed patch, `fetch-rust-llvm.sh` |
   | toolchain | host tools, gcc/libc | `UPSTREAM_COMMIT` |
   | hostpkg | rust/host | `UPSTREAM_COMMIT` + packages feed |
   | ccache | compiled objects | refreshed every run |
 
   Changing `patches/` or `config/` keeps the first three; ccache covers recompilation. An exact-key
-  miss falls back to the newest older cache of that layer. Rust and LLVM are compiled from source
-  (2-3 hours on a hosted runner), so with the cache on they run in a separate *Toolchain and Rust*
-  job with its own 6-hour limit and are cached as soon as they finish. With the cache off the build
-  job does everything in one go.
+  miss falls back to the newest older cache of that layer. Rust is compiled from source (hours on a
+  hosted runner), so with the cache on it runs in a separate *Toolchain and Rust* job with its own
+  6-hour limit. With the cache off the build job does everything in one go.
 
 Only the `.itb` images (sysupgrade and recovery) are published, each with a `<name>.itb.sha256`.
 
@@ -64,6 +64,11 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
 
 - **xPON**: kernel patches ported from PonWrt plus the `pon_drivers` / `pon_userspace` feeds.
   `airoha-pond` depends on `ip-tiny` instead of `ip-full` (it only runs `ip link set up/down`).
+- **Rust toolchain** (needed by `airoha-ponctl` and `airoha-pond`) uses the prebuilt LLVM from Rust's CI
+  instead of compiling LLVM, which is the heaviest part (`feed-patches/packages`). Rust's CI deletes old
+  LLVM builds, which is why OpenWrt turned this off; `scripts/fetch-rust-llvm.sh` fetches the file right
+  after the sources are downloaded and fails there, within minutes, if it is gone. Then drop that feed
+  patch and the script to build LLVM from source again.
 - **Fullcone NAT** from [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone),
   on for every masquerading zone (`defaults.fullcone`, zone `fullcone`, optional `fullcone_proto`).
   It patches `nf_nat_core`; check it together with PPE offload on the device.

@@ -1,0 +1,21 @@
+rust: use the prebuilt LLVM from Rust's CI instead of building it.
+
+LLVM is the heaviest part of building the Rust host toolchain. Upstream
+switched this off (openwrt/packages 4c3a649d) because Rust's CI deletes old
+LLVM builds, which then breaks the build. scripts/fetch-rust-llvm.sh fetches
+the file at the very start of the workflow and fails there if it is gone, so a
+missing LLVM shows up in minutes instead of after the toolchain was built.
+
+diff --git a/lang/rust/Makefile b/lang/rust/Makefile
+index 300dbb1..da72406 100644
+--- a/lang/rust/Makefile
++++ b/lang/rust/Makefile
+@@ -76,7 +76,7 @@ HOST_CONFIGURE_ARGS = \
+ 	--release-channel=stable \
+ 	--enable-cargo-native-static \
+ 	--bootstrap-cache-path=$(DL_DIR)/rustc \
+-	--set=llvm.download-ci-llvm=false \
++	--set=llvm.download-ci-llvm=true \
+ 	$(TARGET_CONFIGURE_ARGS)
+ 
+ define Host/Uninstall
