@@ -126,8 +126,7 @@ jobs:
         working-directory: openwrt
         run: |
           ./scripts/feeds update -a
-          ../scripts/apply-feed-patches.sh luci feeds/luci
-          ../scripts/apply-feed-patches.sh pon_userspace feeds/pon_userspace
+          ../scripts/apply-feed-patches.sh feeds
           ./scripts/feeds install -a
 
       - name: Configure
