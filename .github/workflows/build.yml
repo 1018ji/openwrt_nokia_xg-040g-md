@@ -34,11 +34,15 @@ jobs:
       - name: Feed patches apply
         run: |
           . ./versions.lock
-          luci="$RUNNER_TEMP/luci"
-          git init -q "$luci"
-          git -C "$luci" fetch -q --depth 1 https://github.com/openwrt/luci.git "$LUCI_FEED_COMMIT"
-          git -C "$luci" checkout -q FETCH_HEAD
-          scripts/apply-feed-patches.sh luci "$luci"
+          check() { # <feed> <repo-url> <commit>
+            dir="$RUNNER_TEMP/feed-$1"
+            git init -q "$dir"
+            git -C "$dir" fetch -q --depth 1 "$2" "$3"
+            git -C "$dir" checkout -q FETCH_HEAD
+            scripts/apply-feed-patches.sh "$1" "$dir"
+          }
+          check luci          https://github.com/openwrt/luci.git                "$LUCI_FEED_COMMIT"
+          check pon_userspace https://github.com/pbs05/openwrt-pon-userspace.git "$PON_USERSPACE_COMMIT"
 
   # Host tools, toolchain and Rust get a job of their own (see stage.yml). Only useful
   # when the cache is on; without it the build job does everything itself.

@@ -1,0 +1,19 @@
+airoha-pond: depend on ip-tiny instead of ip-full.
+
+The daemon never runs `ip` itself; only its init script does, and only
+`ip link set <dev> up` / `down`, which ip-tiny supports. ip-full drags in
+libbpf and libelf (about 1 MB unpacked) for nothing.
+
+diff --git a/airoha-pon-daemons/Makefile b/airoha-pon-daemons/Makefile
+index 0b84ba7..4c704f0 100644
+--- a/airoha-pon-daemons/Makefile
++++ b/airoha-pon-daemons/Makefile
+@@ -20,7 +20,7 @@ define Package/airoha-pond
+   CATEGORY:=Network
+   SUBMENU:=PON
+   TITLE:=Airoha OMCI and OAM agent
+-  DEPENDS:=$(RUST_ARCH_DEPENDS) +kmod-airoha-xpon +ip-full
++  DEPENDS:=$(RUST_ARCH_DEPENDS) +kmod-airoha-xpon +ip-tiny
+ endef
+ 
+ define Package/airoha-pond/description

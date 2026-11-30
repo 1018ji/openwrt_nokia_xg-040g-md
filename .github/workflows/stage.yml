@@ -122,11 +122,12 @@ jobs:
           restore-keys: ccache-
 
       # --- configure and build, saving each layer as soon as it exists ---
-      - name: Install feeds (patching luci in between)
+      - name: Install feeds (applying feed patches in between)
         working-directory: openwrt
         run: |
           ./scripts/feeds update -a
           ../scripts/apply-feed-patches.sh luci feeds/luci
+          ../scripts/apply-feed-patches.sh pon_userspace feeds/pon_userspace
           ./scripts/feeds install -a
 
       - name: Configure
