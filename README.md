@@ -40,11 +40,10 @@ The workflow runs only by hand: *Actions → Build Nokia XG-040G-MD → Run work
   | --- | --- | --- |
   | dl | source tarballs, Rust's prebuilt LLVM | `versions.lock`, the packages feed patch, `fetch-rust-llvm.sh` |
   | toolchain | host tools, gcc/libc | `UPSTREAM_COMMIT` |
-  | ccache | compiled objects | refreshed every run |
 
-  Changing `patches/` or `config/` keeps the first two; ccache covers recompilation. An exact-key
-  miss falls back to the newest older cache of that layer. Rust is not cached: it is compiled in the
-  build job every run. Each layer is saved as soon as it exists, so a failed build still keeps the
+  Changing `patches/` or `config/` keeps both. An exact-key miss falls back to the newest
+  older cache of that layer. Nothing compiled for the firmware is cached (no ccache): the kernel,
+  packages and Rust are built every run. Each layer is saved as soon as it exists, so a failed build still keeps the
   toolchain.
 
 Only the `.itb` images (sysupgrade and recovery) are published, each with a `<name>.itb.sha256`.

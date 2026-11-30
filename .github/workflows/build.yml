@@ -33,18 +33,16 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
     env:
-      # Cache layers, most to least stable. Each is keyed only on what it depends on,
-      # so changing patches/ or config/ keeps the lower layers and ccache covers the rest.
+      # Cache layers, each keyed only on what it depends on, so changing patches/ or
+      # config/ keeps both. The firmware itself (kernel, packages, Rust) is rebuilt every run.
       #   dl         source tarballs, Rust LLVM  <- versions.lock, the packages feed patch, fetch-rust-llvm.sh
       #   toolchain  host tools + gcc/libc   <- UPSTREAM_COMMIT
-      #   ccache     compiled objects        <- content addressed, refreshed every run
       DL_PATHS: openwrt/dl
       TOOLCHAIN_PATHS: |
         openwrt/staging_dir/host
         openwrt/staging_dir/toolchain-*
         openwrt/build_dir/host
         openwrt/build_dir/toolchain-*
-      CCACHE_PATHS: openwrt/.ccache
     steps:
       - uses: actions/checkout@v4
 
@@ -70,7 +68,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache clang cmake cpio curl device-tree-compiler flex gawk \
+            bzip2 clang cmake cpio curl device-tree-compiler flex gawk \
             gettext git g++-multilib gcc-multilib gperf help2man intltool \
             libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev \
             libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev \
@@ -101,14 +99,6 @@ jobs:
           key: ${{ steps.ver.outputs.k_toolchain }}
           restore-keys: toolchain-
 
-      - name: Restore ccache
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.CCACHE_PATHS }}
-          key: ccache-${{ github.run_id }}
-          restore-keys: ccache-
-
       # --- configure and build, saving each layer as soon as it exists ---
       - name: Install feeds (applying feed patches in between)
         working-directory: openwrt
@@ -121,10 +111,7 @@ jobs:
         working-directory: openwrt
         run: |
           cp ../config/xg-040g-md.config .config
-          # CCACHE sits under the "developer options" menu and is dropped without DEVEL
-          if [ "${{ inputs.cache }}" = true ]; then printf 'CONFIG_DEVEL=y\nCONFIG_CCACHE=y\n' >> .config; fi
           make defconfig
-          if [ "${{ inputs.cache }}" = true ]; then grep -q '^CONFIG_CCACHE=y' .config; fi
           grep -E '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md.*=y' .config
 
       - name: Download sources
@@ -158,16 +145,7 @@ jobs:
 
       - name: Build
         working-directory: openwrt
-        env:
-          CCACHE_MAXSIZE: 2G
         run: make -j"$(nproc)" || make -j1 V=s
-
-      - name: Save ccache
-        if: always() && inputs.cache
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.CCACHE_PATHS }}
-          key: ccache-${{ github.run_id }}
 
       - name: Collect images (each .itb with its own .sha256)
         run: |
