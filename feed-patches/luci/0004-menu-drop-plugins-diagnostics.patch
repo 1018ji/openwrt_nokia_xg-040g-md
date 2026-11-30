@@ -1,0 +1,401 @@
+LuCI menus: remove System > Plugins and Network > Diagnostics.
+
+Drops the two menu nodes and their view scripts. The rpcd ACL entries are
+left in place (unused without the menu entries).
+
+diff --git a/modules/luci-mod-network/htdocs/luci-static/resources/view/network/diagnostics.js b/modules/luci-mod-network/htdocs/luci-static/resources/view/network/diagnostics.js
+deleted file mode 100644
+index 9cabfc7..0000000
+--- a/modules/luci-mod-network/htdocs/luci-static/resources/view/network/diagnostics.js
++++ /dev/null
+@@ -1,176 +0,0 @@
+-'use strict';
+-'require view';
+-'require dom';
+-'require fs';
+-'require ui';
+-'require uci';
+-'require network';
+-
+-return view.extend({
+-	handleCommand(exec, args) {
+-		const buttons = document.querySelectorAll('.diag-action > .cbi-button');
+-		const out = document.querySelector('textarea');
+-
+-		for (const button of buttons)
+-			button.setAttribute('disabled', 'true');
+-
+-		return fs.exec_direct(exec, args, 'text', false, true, (ev) => {
+-			out.textContent = ev.target.response;
+-		}).then((res) =>  {
+-			out.textContent = res;
+-		}).catch((err) =>  {
+-			ui.addNotification(null, E('p', [ err ]))
+-		}).finally(() => {
+-			for (const button of buttons)
+-				button.removeAttribute('disabled');
+-		});
+-	},
+-
+-	handlePing(ev, cmd) {
+-		const exec = cmd || 'ping';
+-		const addr = ev.currentTarget.parentNode.previousSibling.value;
+-		const args = (exec == 'ping') ? [ '-4', '-c', '5', '-W', '1', addr ] : [ '-6', '-c', '5', addr ];
+-
+-		return this.handleCommand(exec, args);
+-	},
+-
+-	handleTraceroute(ev, cmd) {
+-		const exec = cmd || 'traceroute';
+-		const addr = ev.currentTarget.parentNode.previousSibling.value;
+-		const args = (exec == 'traceroute') ? [ '-4', '-q', '1', '-w', '1', '-n', '-m', String(L.env.rpctimeout || 20), addr ] : [ '-q', '1', '-w', '2', '-n', addr ];
+-
+-		return this.handleCommand(exec, args);
+-	},
+-
+-	handleNslookup(ev, cmd) {
+-		const addr = ev.currentTarget.parentNode.previousSibling.value;
+-
+-		return this.handleCommand('nslookup', [ addr ]);
+-	},
+-
+-	handleArpScan(ev, cmd) {
+-		const addr = ev.currentTarget.parentNode.previousSibling.value;
+-
+-		return this.handleCommand('arp-scan', [ '-l', '-I', addr ]);
+-	},
+-
+-	load() {
+-		return Promise.all([
+-			L.resolveDefault(fs.stat('/bin/ping6') || fs.stat('/usr/bin/ping6'), false),
+-			L.resolveDefault(fs.stat('/bin/traceroute6') || fs.stat('/usr/bin/traceroute6'), false),
+-			L.resolveDefault(fs.stat('/usr/bin/arp-scan'), false),
+-			network.getDevices(),
+-			uci.load('luci')
+-		]);
+-	},
+-
+-	render([has_ping6, has_traceroute6, has_arpscan, devices]) {
+-		const dns_host = uci.get('luci', 'diag', 'dns') || 'openwrt.org';
+-		const ping_host = uci.get('luci', 'diag', 'ping') || 'openwrt.org';
+-		const route_host = uci.get('luci', 'diag', 'route') || 'openwrt.org';
+-
+-		const table = E('table', { 'class': 'table' }, [
+-				E('tr', { 'class': 'tr' }, [
+-					E('td', { 'class': 'td left', 'style': 'overflow:initial' }, [
+-						E('input', {
+-							'style': 'margin:5px 0',
+-							'type': 'text',
+-							'value': ping_host
+-						}),
+-						E('span', { 'class': 'diag-action' }, [
+-							has_ping6 ? new ui.ComboButton('ping', {
+-								'ping': '%s %s'.format(_('IPv4'), _('Ping')),
+-								'ping6': '%s %s'.format(_('IPv6'), _('Ping')),
+-							}, {
+-								'click': ui.createHandlerFn(this, 'handlePing'),
+-								'classes': {
+-									'ping': 'btn cbi-button cbi-button-action',
+-									'ping6': 'btn cbi-button cbi-button-action'
+-								}
+-							}).render() : E('button', {
+-								'class': 'cbi-button cbi-button-action',
+-								'click': ui.createHandlerFn(this, 'handlePing')
+-							}, [ _('Ping') ])
+-						])
+-					]),
+-
+-					E('td', { 'class': 'td left', 'style': 'overflow:initial' }, [
+-						E('input', {
+-							'style': 'margin:5px 0',
+-							'type': 'text',
+-							'value': route_host
+-						}),
+-						E('span', { 'class': 'diag-action' }, [
+-							has_traceroute6 ? new ui.ComboButton('traceroute', {
+-								'traceroute': '%s %s'.format(_('IPv4'), _('Traceroute')),
+-								'traceroute6': '%s %s'.format(_('IPv6'), _('Traceroute')),
+-							}, {
+-								'click': ui.createHandlerFn(this, 'handleTraceroute'),
+-								'classes': {
+-									'traceroute': 'btn cbi-button cbi-button-action',
+-									'traceroute6': 'btn cbi-button cbi-button-action'
+-								}
+-							}).render() : E('button', {
+-								'class': 'cbi-button cbi-button-action',
+-								'click': ui.createHandlerFn(this, 'handleTraceroute')
+-							}, [ _('Traceroute') ])
+-						])
+-					]),
+-
+-					E('td', { 'class': 'td left' }, [
+-						E('input', {
+-							'style': 'margin:5px 0',
+-							'type': 'text',
+-							'value': dns_host
+-						}),
+-						E('span', { 'class': 'diag-action' }, [
+-							E('button', {
+-								'class': 'cbi-button cbi-button-action',
+-								'click': ui.createHandlerFn(this, 'handleNslookup')
+-							}, [ _('Nslookup') ])
+-						])
+-					]),
+-
+-					has_arpscan ? E('td', { 'class': 'td left' }, [
+-						E('select', {
+-							'style': 'margin:5px 0'
+-						}, devices.map((device) => {
+-							if (!device.isUp())
+-								return E([]);
+-
+-							return E('option', { 'value': device.getName() }, [ device.getI18n() ]);
+-						})),
+-						E('span', { 'class': 'diag-action' }, [
+-							E('button', {
+-								'class': 'cbi-button cbi-button-action',
+-								'click': ui.createHandlerFn(this, 'handleArpScan')
+-							}, [ _('Arp-scan') ])
+-						])
+-					]) : E([]),
+-				])
+-			]);
+-
+-		const view = E('div', { 'class': 'cbi-map'}, [
+-			E('h2', {}, [ _('Diagnostics') ]),
+-			E('div', { 'class': 'cbi-map-descr'}, _('Execution of various network commands to check the connection and name resolution to other systems.')),
+-			table,
+-			E('div', {'class': 'cbi-section'}, [
+-				E('div', { 'id' : 'command-output'},
+-					E('textarea', {
+-						'id': 'widget.command-output',
+-						'style': 'width: 100%; font-family:monospace; white-space:pre',
+-						'readonly': true,
+-						'wrap': 'off',
+-						'rows': '20'
+-					})
+-				)
+-			])
+-		]);
+-
+-		return view;
+-	},
+-
+-	handleSaveApply: null,
+-	handleSave: null,
+-	handleReset: null
+-});
+diff --git a/modules/luci-mod-network/root/usr/share/luci/menu.d/luci-mod-network.json b/modules/luci-mod-network/root/usr/share/luci/menu.d/luci-mod-network.json
+index 911a366..c2e9403 100644
+--- a/modules/luci-mod-network/root/usr/share/luci/menu.d/luci-mod-network.json
++++ b/modules/luci-mod-network/root/usr/share/luci/menu.d/luci-mod-network.json
+@@ -105,17 +105,5 @@
+ 			"fs": { "/usr/sbin/dnsmasq": "executable" },
+ 			"uci": { "dhcp": true }
+ 		}
+-	},
+-
+-	"admin/network/diagnostics": {
+-		"title": "Diagnostics",
+-		"order": 50,
+-		"action": {
+-			"type": "view",
+-			"path": "network/diagnostics"
+-		},
+-		"depends": {
+-			"acl": [ "luci-mod-network-diagnostics" ]
+-		}
+ 	}
+ }
+diff --git a/modules/luci-mod-system/htdocs/luci-static/resources/view/system/plugins.js b/modules/luci-mod-system/htdocs/luci-static/resources/view/system/plugins.js
+deleted file mode 100644
+index 786b826..0000000
+--- a/modules/luci-mod-system/htdocs/luci-static/resources/view/system/plugins.js
++++ /dev/null
+@@ -1,163 +0,0 @@
+-'use strict';
+-'require dom';
+-'require form';
+-'require fs';
+-'require uci';
+-'require ui';
+-'require view';
+-
+-// const plugins_path = '/usr/share/ucode/luci/plugins';
+-const view_plugins = `/www/${L.resource('view/plugins')}`;
+-
+-const luci_plugins = 'luci_plugins';
+-
+-return view.extend({
+-	load() {
+-		return Promise.all([
+-			L.resolveDefault(fs.list(`/www/${L.resource('view/plugins')}`), []).then((entries) => {
+-				return Promise.all(entries.filter((e) => {
+-					return (e.type == 'file' && e.name.match(/\.js$/));
+-				}).map((e) => {
+-					return 'view.plugins.' + e.name.replace(/\.js$/, '');
+-				}).sort().map((n) => {
+-					return L.require(n);
+-				}));
+-			}),
+-			uci.load(luci_plugins),
+-		])
+-	},
+-
+-	render([plugins]) {
+-		let m, s, o, p_enabled;
+-		const groups = new Set();
+-
+-		// Set global uci config if absent
+-		if (!uci.get(luci_plugins, 'global')) {
+-			uci.add(luci_plugins, 'global', 'global');
+-		}
+-
+-		for (let plugin of plugins) {
+-			const name = plugin.id;
+-			const class_type = `${plugin.class}_${plugin.type}`;
+-			const class_type_i18n = `${plugin.class_i18n} ${plugin.type_i18n}`
+-			groups.add(class_type);
+-			groups[class_type] = class_type_i18n;
+-			plugins[plugin.id] = plugin;
+-
+-			// Set basic uci config for each plugin if absent
+-			if (!uci.get(luci_plugins, plugin.id)) {
+-				// add the plugin via its uuid under its class+type for filtering
+-				uci.add(luci_plugins, class_type, plugin.id);
+-				uci.set(luci_plugins, plugin.id, 'name', plugin.name);
+-			}
+-		}
+-
+-		m = new form.Map(luci_plugins, _('Plugins'));
+-		m.tabbed = true;
+-
+-		s = m.section(form.NamedSection, 'global', 'global', _('Global Settings'));
+-
+-		o = s.option(form.Flag, 'enabled', _('Enabled'));
+-		o.default = o.disabled;
+-		o.optional = true;
+-
+-		for (const group of new Set([...groups].sort())) {
+-			o = s.option(form.Flag, group + '_enabled', groups[group] + ' ' + _('Enabled'));
+-			o.default = o.disabled;
+-			o.optional = true;
+-		}
+-
+-		for (const group of new Set([...groups].sort())) {
+-
+-			s = m.section(form.GridSection, group, groups[group]);
+-
+-			s.sectiontitle = function(section_id) {
+-				const plugin = plugins[section_id];
+-				const section = uci.get(luci_plugins, section_id);
+-
+-				return plugin ? plugin.title : _('Missing plugin:') + ' ' + section?.name;
+-			};
+-
+-			p_enabled = s.option(form.Flag, 'enabled', _('Enabled'));
+-			p_enabled.editable = true;
+-			p_enabled.modalonly = false;
+-			p_enabled.renderWidget = function(section_id, option_index, cfgvalue) {
+-				const widget = form.Flag.prototype.renderWidget.apply(this, [section_id, option_index, cfgvalue]);
+-
+-				widget.querySelector('input[type="checkbox"]').addEventListener('click', L.bind(function(section_id, plugin, ev) {
+-					if (ev.target.checked && plugin && plugin.addFormOptions)
+-						this.section.renderMoreOptionsModal(section_id);
+-				}, this, section_id, plugins[section_id]));
+-
+-				return widget;
+-			};
+-
+-			o = s.option(form.DummyValue, '_dummy', _('Status'));
+-			o.width = '50%';
+-			o.modalonly = false;
+-			o.textvalue = function(section_id) {
+-				const section = uci.get(luci_plugins, section_id);
+-				const plugin = plugins[section_id];
+-
+-				if (section.enabled != '1')
+-					return E('em', {}, [_('Plugin is disabled')]);
+-
+-				const  summary = plugin ? plugin.configSummary(section) : null;
+-				return summary || E('em', _('none'));
+-			};
+-
+-			s.modaltitle = function(section_id) {
+-				const plugin = plugins[section_id];
+-
+-				return plugin ? plugin.title : null;
+-			};
+-
+-			s.addModalOptions = function(s) {
+-				const name = s.section;
+-				const plugin = plugins[name];
+-
+-				if (!plugin)
+-					return;
+-
+-				s.description = plugin.description;
+-
+-				plugin.addFormOptions(s);
+-
+-				const opt = s.children.filter(function(o) { return o.option == 'enabled' })[0];
+-				if (opt)
+-					opt.cfgvalue = function(section_id, set_value) {
+-						if (arguments.length == 2)
+-							return form.Flag.prototype.cfgvalue.apply(this, [section_id, p_enabled.formvalue(section_id)]);
+-						else
+-							return form.Flag.prototype.cfgvalue.apply(this, [section_id]);
+-					};
+-			};
+-
+-			s.renderRowActions = function(section_id) {
+-				const plugin = plugins[section_id];
+-
+-				const trEl = this.super('renderRowActions', [ section_id, _('Configure…') ]);
+-
+-				if (!plugin || !plugin.addFormOptions) {
+-					dom.content(trEl, null);
+-					return E('td', { 'class': 'td middle cbi-section-actions' }, E('div', [
+-						E('button', {
+-							'class': 'cbi-button cbi-button-negative remove',
+-							'title': _('Delete this config'),
+-							'click': ui.createHandlerFn(this, 'handleRemove', section_id)
+-						}, _('Remove'))
+-					]));
+-				}
+-
+-				return trEl;
+-			};
+-
+-			s.handleRemove = function(section_id, ev) {
+-				return form.GridSection.prototype.handleRemove.apply(this, [section_id, ev]);
+-			};
+-
+-		}
+-
+-		return m.render();
+-	}
+-});
+diff --git a/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json b/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
+index 372c618..292ccd8 100644
+--- a/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
++++ b/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
+@@ -97,18 +97,6 @@
+ 		}
+ 	},
+ 
+-	"admin/system/plugins": {
+-		"title": "Plugins",
+-		"order": 4,
+-		"action": {
+-			"type": "view",
+-			"path": "system/plugins"
+-		},
+-		"depends": {
+-			"acl": [ "luci-mod-system-plugins" ]
+-		}
+-	},
+-
+ 	"admin/system/startup": {
+ 		"title": "Startup",
+ 		"order": 45,
