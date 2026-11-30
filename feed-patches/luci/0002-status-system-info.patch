@@ -6,7 +6,7 @@ Three rows on the System box; a value that cannot be read is left out.
    --json` (frontend.temperature_celsius).
  - Architecture: the CPU model that procd reports plus the core count,
    "ARMv8 Processor rev 4 x 4".
- - PPE flow table (bound/total): "PPE0: b/t, PPE1: b/t[, DRAM: b/t]", from
+ - PPE flow table: "PPE0: b/t, PPE1: b/t[, DRAM: b/t]", from
    /usr/libexec/luci-ppe-summary which reads /sys/kernel/debug/ppe/entries.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
@@ -23,8 +23,8 @@ index 8f02a57..5f75b23 100644
 +msgstr "温度"
 +
 +#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-+msgid "PPE flow table (bound/total)"
-+msgstr "PPE 流表（已绑定/总条目数）"
++msgid "PPE flow table"
++msgstr "PPE 流表"
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 index 3a2d2f1..206c65c 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
@@ -148,7 +148,7 @@ index 3a2d2f1..206c65c 100644
 +			fields.push(_('Temperature'), temperature);
 +
 +		if (ppe)
-+			fields.push(_('PPE flow table (bound/total)'), ppe);
++			fields.push(_('PPE flow table'), ppe);
 +
  		var table = E('table', { 'class': 'table' });
  
@@ -194,7 +194,7 @@ diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-i
 index b8af588..41cf41e 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-@@ -2,14 +2,20 @@
+@@ -2,14 +2,22 @@
  	"luci-mod-status-index": {
  		"description": "Grant access to main status display",
  		"read": {
@@ -205,6 +205,8 @@ index b8af588..41cf41e 100644
 +				"/proc/cpuinfo": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/type": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/temp": [ "read" ],
++				"/sys/devices/virtual/thermal/thermal_zone*/type": [ "read" ],
++				"/sys/devices/virtual/thermal/thermal_zone*/temp": [ "read" ],
 +				"/usr/sbin/ponctl --device * status --json": [ "exec" ],
 +				"/usr/libexec/luci-ppe-summary": [ "exec" ],
  				"/proc/sys/net/netfilter/nf_conntrack_count": [ "read" ],
