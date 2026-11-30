@@ -6,11 +6,11 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 
 | Path | What |
 | --- | --- |
-| `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
+| `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, feeds). The only file to bump. |
 | `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), NAT build fix and conntrack limit, first-boot defaults |
-| `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo), packages (Rust with the prebuilt LLVM), pon_userspace (ip-tiny) |
+| `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo, trimmed menus, fullcone options in the firewall page), packages (Rust with the prebuilt LLVM), pon_userspace (ip-tiny) |
 | `config/xg-040g-md.config` | Seed for `make defconfig`, grouped by topic |
-| `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
+| `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, feeds list |
 | `scripts/apply-feed-patches.sh` | Apply every `feed-patches/<feed>` to `<feeds-dir>/<feed>`; safe to re-run |
 | `scripts/fetch-rust-llvm.sh` | Fetch Rust's prebuilt LLVM early in the workflow and fail there if it is gone |
 | `.github/workflows/build.yml` | Manual build and optional release |
@@ -21,7 +21,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 scripts/prepare.sh                           # -> ./openwrt
 cd openwrt
 ./scripts/feeds update -a
-../scripts/apply-feed-patches.sh feeds       # luci and pon_userspace patches
+../scripts/apply-feed-patches.sh feeds       # patches for the luci, packages and pon_userspace feeds
 ./scripts/feeds install -a
 cp ../config/xg-040g-md.config .config && make defconfig
 make download -j$(nproc) && make -j$(nproc)
@@ -68,6 +68,8 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
 - **Fullcone NAT** from [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone),
   on for every masquerading zone (`defaults.fullcone`, zone `fullcone`, optional `fullcone_proto`).
   It patches `nf_nat_core`; check it together with PPE offload on the device.
+  The firewall page gets its options too (global switch, per-zone switch, protocols; Chinese included)
+  via `feed-patches/luci/0005`.
 - **Conntrack limit** `nf_conntrack_max=65536` (the automatic size for 512 MB is about 16k).
 - **Status page** (`feed-patches/luci`):
   - an editable name next to each DHCPv4 lease (a pencil), per MAC, stored in
@@ -77,6 +79,7 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   - on the System box: *Temperature* (`CPU: x °C, PON: y °C`), *Architecture* with the core count
     (`ARMv8 Processor rev 4 x 4`) and *PPE flow table*. A value that cannot be
     read is omitted.
+  - the System > Plugins and Network > Diagnostics menus are removed.
 - **First-boot defaults** (`99-custom-defaults`, one script; edit the values in it to change them; it runs
   again after a factory reset, not after a sysupgrade that keeps the configuration):
   - WAN: PPPoE over VLAN 10 on the PON port (`pon0.10`), no `wan6`; enter the PPPoE username and
@@ -98,7 +101,7 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   `md-ubi-usb-sfp` variant (USB 3.0 SerDes as a 5th 2.5G port).
 - From PonWrt: `980-revert-fraglist-gro-by-default`, `999-mt7530-trap-frames-to-conduit` (not
   PON-specific) and the removal of `linux,usable-memory-range`.
-- From openwrt-sonic-fullcone: its LuCI, fw3 and iptables patches.
+- From openwrt-sonic-fullcone: its fw3 and iptables patches (its LuCI patch is used, as `feed-patches/luci/0005`).
 - **Wireless libraries** (`libiwinfo`, `rpcd-mod-iwinfo`): no wireless here, so the luci status and
   network pages do not depend on them. Re-add the dependencies in `feed-patches/luci/0003` for wireless.
 - **USB drivers** (usb-core, xhci, usb3, storage, filesystems, port LED). The port is power-only:
