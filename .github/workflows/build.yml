@@ -127,7 +127,10 @@ jobs:
 
       - name: Download sources
         working-directory: openwrt
-        run: make download -j"$(nproc)"
+        # rust is only a host build dependency, so `make download` does not fetch it
+        run: |
+          make download -j"$(nproc)"
+          make package/feeds/packages/rust/download
 
       # Rust's CI deletes old LLVM builds: fetch it now, so a missing file fails here and not after the toolchain
       - name: Fetch Rust's prebuilt LLVM
