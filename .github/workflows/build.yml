@@ -121,8 +121,10 @@ jobs:
         working-directory: openwrt
         run: |
           cp ../config/xg-040g-md.config .config
-          if [ "${{ inputs.cache }}" = true ]; then echo 'CONFIG_CCACHE=y' >> .config; fi
+          # CCACHE sits under the "developer options" menu and is dropped without DEVEL
+          if [ "${{ inputs.cache }}" = true ]; then printf 'CONFIG_DEVEL=y\nCONFIG_CCACHE=y\n' >> .config; fi
           make defconfig
+          if [ "${{ inputs.cache }}" = true ]; then grep -q '^CONFIG_CCACHE=y' .config; fi
           grep -E '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md.*=y' .config
 
       - name: Download sources
