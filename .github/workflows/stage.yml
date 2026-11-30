@@ -1,8 +1,8 @@
 # One stage of the build, called twice from build.yml:
-#   toolchain  host tools, cross toolchain and Rust (the slow part), saved to the cache
+#   toolchain  host tools and cross toolchain, saved to the cache
 #   build      the same steps (instant when cached) followed by the firmware itself
-# Splitting them gives the toolchain its own 6 hour budget, so the cache is saved
-# even if Rust takes hours and the firmware build then still has a full budget.
+# Splitting them gives the toolchain its own time budget, so the cache is saved
+# before the firmware build (which compiles Rust, uncached) starts.
 name: Build stage
 
 on:
@@ -23,7 +23,7 @@ on:
 
 jobs:
   run:
-    name: ${{ inputs.stage == 'toolchain' && 'Toolchain and Rust' || 'Build firmware' }}
+    name: ${{ inputs.stage == 'toolchain' && 'Toolchain' || 'Build firmware' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     permissions:
@@ -35,7 +35,6 @@ jobs:
       # so changing patches/ or config/ keeps the lower layers and ccache covers the rest.
       #   dl         source tarballs, Rust LLVM  <- versions.lock, the packages feed patch, fetch-rust-llvm.sh
       #   toolchain  host tools + gcc/libc   <- UPSTREAM_COMMIT
-      #   hostpkg    rust/host and the like  <- UPSTREAM_COMMIT + packages feed
       #   ccache     compiled objects        <- content addressed, refreshed every run
       DL_PATHS: openwrt/dl
       TOOLCHAIN_PATHS: |
@@ -43,9 +42,6 @@ jobs:
         openwrt/staging_dir/toolchain-*
         openwrt/build_dir/host
         openwrt/build_dir/toolchain-*
-      HOSTPKG_PATHS: |
-        openwrt/staging_dir/hostpkg
-        openwrt/build_dir/hostpkg
       CCACHE_PATHS: openwrt/.ccache
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +54,6 @@ jobs:
             echo "version=$(date -u +%Y%m%d).${GITHUB_SHA::7}"
             echo "k_dl=dl-$(cat versions.lock feed-patches/packages/*.patch scripts/fetch-rust-llvm.sh | sha256sum | cut -c1-16)"
             echo "k_toolchain=toolchain-${UPSTREAM_COMMIT:0:12}"
-            echo "k_hostpkg=hostpkg-${UPSTREAM_COMMIT:0:12}-${PACKAGES_FEED_COMMIT:0:12}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Free build space
@@ -103,15 +98,6 @@ jobs:
           path: ${{ env.TOOLCHAIN_PATHS }}
           key: ${{ steps.ver.outputs.k_toolchain }}
           restore-keys: toolchain-
-
-      - name: Restore hostpkg
-        id: c-hp
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.HOSTPKG_PATHS }}
-          key: ${{ steps.ver.outputs.k_hostpkg }}
-          restore-keys: hostpkg-
 
       - name: Restore ccache
         if: inputs.cache && inputs.stage == 'build'
@@ -162,17 +148,6 @@ jobs:
         with:
           path: ${{ env.TOOLCHAIN_PATHS }}
           key: ${{ steps.ver.outputs.k_toolchain }}
-
-      - name: Build host packages (rust)
-        working-directory: openwrt
-        run: make package/feeds/packages/rust/host/compile -j"$(nproc)"
-
-      - name: Save hostpkg
-        if: inputs.cache && steps.c-hp.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.HOSTPKG_PATHS }}
-          key: ${{ steps.ver.outputs.k_hostpkg }}
 
       - name: Build
         if: inputs.stage == 'build'

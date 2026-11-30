@@ -42,13 +42,12 @@ The workflow runs only by hand: *Actions → Build Nokia XG-040G-MD → Run work
   | --- | --- | --- |
   | dl | source tarballs, Rust's prebuilt LLVM | `versions.lock`, the packages feed patch, `fetch-rust-llvm.sh` |
   | toolchain | host tools, gcc/libc | `UPSTREAM_COMMIT` |
-  | hostpkg | rust/host | `UPSTREAM_COMMIT` + packages feed |
   | ccache | compiled objects | refreshed every run |
 
-  Changing `patches/` or `config/` keeps the first three; ccache covers recompilation. An exact-key
-  miss falls back to the newest older cache of that layer. Rust is compiled from source (hours on a
-  hosted runner), so with the cache on it runs in a separate *Toolchain and Rust* job with its own
-  6-hour limit. With the cache off the build job does everything in one go.
+  Changing `patches/` or `config/` keeps the first two; ccache covers recompilation. An exact-key
+  miss falls back to the newest older cache of that layer. Rust is not cached: it is compiled in the
+  build job every run. With the cache on, host tools and the toolchain are built and saved in a
+  separate *Toolchain* job first; with it off the build job does everything in one go.
 
 Only the `.itb` images (sysupgrade and recovery) are published, each with a `<name>.itb.sha256`.
 

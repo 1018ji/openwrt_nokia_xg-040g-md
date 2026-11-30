@@ -34,10 +34,10 @@ jobs:
       - name: Feed patches apply
         run: scripts/check-feed-patches.sh "$RUNNER_TEMP/openwrt"
 
-  # Host tools, toolchain and Rust get a job of their own (see stage.yml). Only useful
+  # Host tools and toolchain get a job of their own (see stage.yml). Only useful
   # when the cache is on; without it the build job does everything itself.
   toolchain:
-    name: Toolchain and Rust
+    name: Toolchain
     needs: patches
     if: inputs.cache
     uses: ./.github/workflows/stage.yml
