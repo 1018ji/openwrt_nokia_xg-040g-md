@@ -69,17 +69,13 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   on for every masquerading zone (`defaults.fullcone`, zone `fullcone`, optional `fullcone_proto`).
   It patches `nf_nat_core`; check it together with PPE offload on the device.
 - **Conntrack limit** `nf_conntrack_max=65536` (the automatic size for 512 MB is about 16k).
-- **NPU/PPE page**: [luci-app-airoha-npu](https://github.com/luanmuc/luci-app-airoha-npu), copied into
-  `package/` (Simplified Chinese included). NPU state, PPE flow table, CPU frequency and temperature;
-  its Frame Engine and frequency views need `devmem` and `/dev/mem`, which the config enables. Avoid
-  the overclock control on this hardware.
 - **Status page** (`feed-patches/luci`):
   - an editable name next to each DHCPv4 lease (a pencil), per MAC, stored in
     `/etc/config/device_aliases` and kept across sysupgrade. Display only: DNS and DHCP assignment are
     untouched, DHCPv6 stays as upstream. Saving only raises the header's "Unsaved Changes" indicator;
     the usual Save & Apply applies it.
   - on the System box: *Temperature* (`CPU: x °C, PON: y °C`), *Architecture* with the core count
-    (`ARMv8 Processor rev 4 x 4`) and *PPE flow table (bound/total)*. A value that cannot be
+    (`ARMv8 Processor rev 4 x 4`) and *PPE flow table*. A value that cannot be
     read is omitted.
 - **First-boot defaults** (`99-custom-defaults`, one script; edit the values in it to change them; it runs
   again after a factory reset, not after a sysupgrade that keeps the configuration):

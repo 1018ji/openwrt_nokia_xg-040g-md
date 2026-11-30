@@ -3,8 +3,7 @@
 #   1. upstream OpenWrt          (UPSTREAM_COMMIT)
 #   2. our patch series          (patches/)
 #   3. fullcone patch files      (SONIC_FULLCONE_COMMIT)
-#   4. LuCI NPU/PPE status page  (NPU_UI_COMMIT)
-#   5. feeds                     (*_FEED_COMMIT, PON_*_COMMIT)
+#   4. feeds                     (*_FEED_COMMIT, PON_*_COMMIT)
 # usage: scripts/prepare.sh [target-dir]   (default: ./openwrt)
 set -euo pipefail
 
@@ -50,16 +49,7 @@ put package/network/config/firewall4/patches  "$sonic"/firewall/firewall4/001-so
 owrt_git add -A
 owrt_git commit -q -m "fullcone: import openwrt-sonic-fullcone $SONIC_FULLCONE_COMMIT"
 
-# 4: luci-app-airoha-npu. The repo root is the package itself, so it cannot be
-# a feed; copy it into package/ instead.
-ui="$tmp/ui"
-fetch https://github.com/luanmuc/luci-app-airoha-npu.git "$NPU_UI_COMMIT" "$ui"
-mkdir -p "$dest/package/luci-app-airoha-npu"
-cp -r "$ui"/{LICENSE,Makefile,htdocs,po,root} "$dest/package/luci-app-airoha-npu/"
-owrt_git add -A
-owrt_git commit -q -m "luci-app-airoha-npu: import $NPU_UI_COMMIT"
-
-# 5: feeds, all pinned (replaces the floating default list)
+# 4: feeds, all pinned (replaces the floating default list)
 feed() { echo "src-git $1 $2^$3"; }
 {
 	feed packages       https://github.com/openwrt/packages.git             "$PACKAGES_FEED_COMMIT"
