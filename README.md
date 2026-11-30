@@ -92,8 +92,8 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
 - Wireless support libraries (libiwinfo, rpcd-mod-iwinfo): the device has no wireless, so the luci
   status and network pages no longer depend on them. Re-add the dependencies in
   `feed-patches/luci/0003` if wireless is ever used.
-- Process jails (`procd-ujail`) and the kernel namespaces and cgroups that existed for them; procd is
-  built without jail support, so jail declarations in init scripts are ignored.
+- Kernel cgroups, the net/user/time namespaces and POSIX mqueues. `procd-ujail` is kept; it only needs the
+  base namespace support plus the UTS, IPC and PID namespaces.
 - Multicast routing (no IPTV), the Dropbear client, agent and remote forwarding, and a few busybox
   applets (brctl, swap, loop and cifs mounts, netmsg).
 - USB drivers (usb-core, xhci, usb3, storage, filesystems, port LED). The USB port is power-only:
