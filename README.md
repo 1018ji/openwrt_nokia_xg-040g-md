@@ -15,7 +15,6 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | `scripts/fetch-rust-llvm.sh` | Fetch Rust's prebuilt LLVM early in the workflow and fail there if it is gone |
 | `scripts/check-feed-patches.sh` | Check those patches against the pinned feed commits, without `feeds update` |
 | `.github/workflows/build.yml` | Manual build and optional release |
-| `.github/workflows/stage.yml` | One build stage (toolchain, or the full build), called twice by `build.yml` |
 
 ## Build locally (Linux)
 
@@ -46,8 +45,8 @@ The workflow runs only by hand: *Actions → Build Nokia XG-040G-MD → Run work
 
   Changing `patches/` or `config/` keeps the first two; ccache covers recompilation. An exact-key
   miss falls back to the newest older cache of that layer. Rust is not cached: it is compiled in the
-  build job every run. With the cache on, host tools and the toolchain are built and saved in a
-  separate *Toolchain* job first; with it off the build job does everything in one go.
+  build job every run. Each layer is saved as soon as it exists, so a failed build still keeps the
+  toolchain.
 
 Only the `.itb` images (sysupgrade and recovery) are published, each with a `<name>.itb.sha256`.
 
