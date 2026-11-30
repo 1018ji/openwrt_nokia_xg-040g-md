@@ -7,7 +7,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | Path | What |
 | --- | --- |
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
-| `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), NAT build fix and conntrack limit, cpuinfo, first-boot defaults |
+| `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), NAT build fix and conntrack limit, first-boot defaults |
 | `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo), pon_userspace (ip-tiny) |
 | `config/xg-040g-md.config` | Seed for `make defconfig`, grouped by topic |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
@@ -78,8 +78,8 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
     untouched, DHCPv6 stays as upstream. Saving only raises the header's "Unsaved Changes" indicator;
     the usual Save & Apply applies it.
   - on the System box: *Temperature* (`CPU: x °C, PON: y °C`), *Architecture* with the core count
-    (`ARMv8 Processor rev 4 (v8l) x 4`) and *PPE flow table (bound/total)*. A value that cannot be
-    read is omitted. The architecture string needs the arm64 cpuinfo "model name" kernel patch.
+    (`ARMv8 Processor rev 4 x 4`) and *PPE flow table (bound/total)*. A value that cannot be
+    read is omitted.
 - **First-boot defaults** (`99-custom-defaults`, one script; edit the values in it to change them; it runs
   again after a factory reset, not after a sysupgrade that keeps the configuration):
   - WAN: PPPoE over VLAN 10 on the PON port (`pon0.10`), no `wan6`; enter the PPPoE username and

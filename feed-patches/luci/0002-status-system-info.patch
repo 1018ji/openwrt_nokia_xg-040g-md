@@ -4,8 +4,8 @@ Three rows on the System box; a value that cannot be read is left out.
  - Temperature: "CPU: x °C, PON: y °C". CPU is the cpu-thermal zone in
    /sys/class/thermal; PON is `ponctl --device <pon.@xpon[0].device> status
    --json` (frontend.temperature_celsius).
- - Architecture: the CPU model with the core count, "ARMv8 Processor rev 4
-   (v8l) x 4". The model needs the arm64 cpuinfo kernel patch.
+ - Architecture: the CPU model that procd reports plus the core count,
+   "ARMv8 Processor rev 4 x 4".
  - PPE flow table (bound/total): "PPE0: b/t, PPE1: b/t[, DRAM: b/t]", from
    /usr/libexec/luci-ppe-summary which reads /sys/kernel/debug/ppe/entries.
 

@@ -1,4 +1,4 @@
-From fa9c377ba04cfee15477a19647c0f5e20f6308d9 Mon Sep 17 00:00:00 2001
+From 051008dee97d06fabc45ec2b65b53001a76d2a1f Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Mon, 30 Nov 2026 09:56:24 +0800
 Subject: [PATCH] airoha: an7581: first-boot defaults
