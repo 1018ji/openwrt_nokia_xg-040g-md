@@ -9,7 +9,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, NPU page, feeds). The only file to bump. |
 | `patches/` | `git am` series: PCS/eth/PPE kernel patches for xPON, device (DTS + board), NAT defaults, cpuinfo |
 | `config/xg-040g-md.config` | Minimal build config; `make defconfig` expands it |
-| `feed-patches/` | Patches applied to a feed after `feeds update` (luci: DHCPv4 hostnames, system info rows; pon_userspace: ip-tiny instead of ip-full) |
+| `feed-patches/` | Patches applied to a feed after `feeds update` (luci: DHCPv4 hostnames, system info rows, no iwinfo dependency; pon_userspace: ip-tiny instead of ip-full) |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, NPU page, feeds list |
 | `.github/workflows/build.yml` | Manual build, optional release |
 | `.github/workflows/stage.yml` | One build stage (toolchain, or the full build), called twice by `build.yml` |
@@ -89,6 +89,13 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
 
 - The stock-layout `nokia_xg-040g-md` profile (no PON calibration cells) and PonWrt's
   `md-ubi-usb-sfp` variant (USB 3.0 SerDes as a 5th 2.5G port).
+- Wireless support libraries (libiwinfo, rpcd-mod-iwinfo): the device has no wireless, so the luci
+  status and network pages no longer depend on them. Re-add the dependencies in
+  `feed-patches/luci/0003` if wireless is ever used.
+- Process jails (`procd-ujail`) and the kernel namespaces and cgroups that existed for them; procd is
+  built without jail support, so jail declarations in init scripts are ignored.
+- Multicast routing (no IPTV), the Dropbear client, agent and remote forwarding, and a few busybox
+  applets (brctl, swap, loop and cifs mounts, netmsg).
 - USB drivers (usb-core, xhci, usb3, storage, filesystems, port LED). The USB port is power-only:
   `kmod-regulator-userspace-consumer` stays because it is what keeps the 5 V rail on; without it the
   kernel switches the unused regulator off shortly after boot.

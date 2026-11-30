@@ -1,0 +1,34 @@
+LuCI status and network pages: drop the iwinfo dependencies.
+
+This device has no wireless, so libiwinfo, libiwinfo-data and rpcd-mod-iwinfo
+(about 100 KB) are dead weight. LuCI only calls the iwinfo ubus object from
+its wireless code, which is skipped without /sbin/wifi, and luci-bwc loads
+libiwinfo with dlopen() and copes with it being absent. Re-add the
+dependencies if wireless is ever enabled.
+
+diff --git a/modules/luci-mod-network/Makefile b/modules/luci-mod-network/Makefile
+index eee0827..5b3f1a9 100644
+--- a/modules/luci-mod-network/Makefile
++++ b/modules/luci-mod-network/Makefile
+@@ -7,7 +7,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ LUCI_TITLE:=LuCI Network Administration
+-LUCI_DEPENDS:=+luci-base +rpcd-mod-iwinfo +luci-lib-uqr
++LUCI_DEPENDS:=+luci-base +luci-lib-uqr
+ 
+ PKG_LICENSE:=Apache-2.0
+ 
+diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
+index 1afe6db..eea3c35 100644
+--- a/modules/luci-mod-status/Makefile
++++ b/modules/luci-mod-status/Makefile
+@@ -7,7 +7,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ LUCI_TITLE:=LuCI Status Pages
+-LUCI_DEPENDS:=+luci-base +libiwinfo +rpcd-mod-iwinfo
++LUCI_DEPENDS:=+luci-base
+ 
+ PKG_RELEASE:=5
+ PKG_BUILD_DEPENDS:=iwinfo
