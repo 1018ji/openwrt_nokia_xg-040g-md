@@ -1,10 +1,11 @@
-From 4880dd16d53cc052a795830d3da8d94b352ee27e Mon Sep 17 00:00:00 2001
+From fa9c377ba04cfee15477a19647c0f5e20f6308d9 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Mon, 30 Nov 2026 09:56:24 +0800
 Subject: [PATCH] airoha: an7581: first-boot defaults
 
 One uci-defaults script that overrides the stock configuration on first boot
 (and again after a factory reset):
+ - WAN: PPPoE over VLAN 10 on the PON port (pon0.10), no wan6 interface
  - LAN 192.168.100.1/24, IPv6 prefix assignment length 64, no ULA prefix
  - DHCPv4 pool 100-249 (start 100, limit 150), 30 minute leases
  - DHCPv6, router advertisements and the NDP proxy disabled on LAN
@@ -15,16 +16,16 @@ One uci-defaults script that overrides the stock configuration on first boot
  - flow offloading including hardware (PPE) offloading, and fullcone NAT on
    globally and on every masquerading zone
 ---
- .../etc/uci-defaults/99-custom-defaults       | 55 +++++++++++++++++++
- 1 file changed, 55 insertions(+)
+ .../etc/uci-defaults/99-custom-defaults       | 74 +++++++++++++++++++
+ 1 file changed, 74 insertions(+)
  create mode 100755 target/linux/airoha/an7581/base-files/etc/uci-defaults/99-custom-defaults
 
 diff --git a/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-custom-defaults b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-custom-defaults
 new file mode 100755
-index 0000000000..553eae11ee
+index 0000000000..fb651b5d47
 --- /dev/null
 +++ b/target/linux/airoha/an7581/base-files/etc/uci-defaults/99-custom-defaults
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,74 @@
 +#!/bin/sh
 +# First boot: site defaults on top of the stock configuration.
 +# Edit the values below, they are applied once (a factory reset applies them again).
@@ -36,6 +37,17 @@ index 0000000000..553eae11ee
 +add_list network.lan.ipaddr='192.168.100.1/24'
 +set network.lan.ip6assign='64'
 +delete network.globals.ula_prefix
++
++# WAN: PPPoE over VLAN 10 on the PON port, no separate IPv6 interface. The
++# username and password are entered on the device.
++set network.wan_vlan='device'
++set network.wan_vlan.name='pon0.10'
++set network.wan_vlan.type='8021q'
++set network.wan_vlan.ifname='pon0'
++set network.wan_vlan.vid='10'
++set network.wan.proto='pppoe'
++set network.wan.device='pon0.10'
++delete network.wan6
 +
 +# DHCPv4 pool 100-249 with 30 minute leases; DHCPv6, router advertisements and
 +# the NDP proxy are off
@@ -69,6 +81,13 @@ index 0000000000..553eae11ee
 +set firewall.@defaults[0].fullcone='1'
 +UCI
 +
++# The wan zone no longer has a wan6 interface
++drop_wan6_from_zone() {
++	local zone="$1" name
++	config_get name "$zone" name
++	[ "$name" = wan ] && uci -q del_list "firewall.$zone.network=wan6"
++}
++
 +enable_zone_fullcone() {
 +	local zone="$1" masq
 +	config_get_bool masq "$zone" masq 0
@@ -76,6 +95,7 @@ index 0000000000..553eae11ee
 +}
 +
 +config_load firewall
++config_foreach drop_wan6_from_zone zone
 +config_foreach enable_zone_fullcone zone
 +
 +uci -q commit

@@ -82,6 +82,8 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
     read is omitted. The architecture string needs the arm64 cpuinfo "model name" kernel patch.
 - **First-boot defaults** (`99-custom-defaults`, one script; edit the values in it to change them; it runs
   again after a factory reset, not after a sysupgrade that keeps the configuration):
+  - WAN: PPPoE over VLAN 10 on the PON port (`pon0.10`), no `wan6`; enter the PPPoE username and
+    password on the device (LuCI → Network → Interfaces → wan)
   - LAN `192.168.100.1/24`, IPv6 prefix assignment length 64, no ULA prefix
   - DHCPv4 pool start 100, limit 150 (100 to 249), 30 minute leases
   - DHCPv6, router advertisements and the NDP proxy disabled on LAN (so LAN clients get no IPv6 address
