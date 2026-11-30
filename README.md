@@ -82,13 +82,16 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
     read is omitted. The architecture string needs the arm64 cpuinfo "model name" kernel patch.
 - **First-boot defaults** (`99-custom-defaults`, one script; edit the values in it to change them; it runs
   again after a factory reset, not after a sysupgrade that keeps the configuration):
-  - LAN `192.168.100.1/24`, IPv6 prefix assignment length 64
+  - LAN `192.168.100.1/24`, IPv6 prefix assignment length 64, no ULA prefix
   - DHCPv4 pool start 100, limit 150 (100 to 249), 30 minute leases
   - DHCPv6, router advertisements and the NDP proxy disabled on LAN (so LAN clients get no IPv6 address
     until router advertisements are switched on again)
-  - timezone `Asia/Shanghai`, 24-hour clock, NTP `ntp.aliyun.com` and `ntp1.aliyun.com`
+  - timezone `Asia/Shanghai`, 24-hour clock, NTP `ntp.aliyun.com` and `ntp1.aliyun.com` only (not the
+    servers the ISP hands out by DHCP)
   - LuCI in Simplified Chinese, Bootstrap theme
-  - fullcone NAT on globally and on every masquerading zone
+  - Dropbear listens on the LAN only
+  - flow offloading including hardware (PPE) offloading, and fullcone NAT on globally and on every
+    masquerading zone
 
 ## Not included
 
