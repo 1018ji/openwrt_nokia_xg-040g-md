@@ -1,7 +1,8 @@
 LuCI status overview: a Settings dialog for what the page shows.
 
-A green "Settings" label in the header, left of "Refresh" and the same size as
-the header indicators, opens a dialog with a checkbox tree. Each box (System, Memory, Storage,
+A green "Settings" button on the right of the "Status" title (not in the header,
+where the indicators are small and stack up on a phone) opens a dialog with a
+checkbox tree. Each box (System, Memory, Storage,
 Ports, Network, DHCP Leases) has a header checkbox that is ticked when
 everything under it is shown, empty when nothing is, and half ticked otherwise;
 clicking it switches the whole box.
@@ -44,7 +45,7 @@ index 216b037..ea1725f 100644
 +msgid "Unable to stage the display settings: %s"
 +msgstr "无法暂存显示设置：%s"
 diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
-index eea3c35..9613fa8 100644
+index eea3c35..efffec6 100644
 --- a/modules/luci-mod-status/Makefile
 +++ b/modules/luci-mod-status/Makefile
 @@ -15,6 +15,7 @@ PKG_LICENSE:=Apache-2.0
@@ -176,10 +177,10 @@ index e067859..5aba365 100644
  	},
  
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-index e9379ef..d53a9f5 100644
+index e9379ef..a3e4917 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-@@ -4,34 +4,94 @@
+@@ -4,34 +4,100 @@
  'require poll';
  'require fs';
  'require network';
@@ -189,8 +190,6 @@ index e9379ef..d53a9f5 100644
 -return view.extend({
 -	handleToggleSection: function(include, container, ev) {
 -		var btn = ev.currentTarget;
--
--		include.hide = !include.hide;
 +/*
 + * Which parts of the overview are shown is kept in /etc/config/overview:
 + *
@@ -205,10 +204,7 @@ index e9379ef..d53a9f5 100644
 +var CONFIG = 'overview',
 +    SECTION = 'main';
  
--		btn.setAttribute('data-style', include.hide ? 'active' : 'inactive');
--		btn.setAttribute('class', include.hide ? 'label notice' : 'label');
--		btn.firstChild.data = include.hide ? _('Show') : _('Hide');
--		btn.blur();
+-		include.hide = !include.hide;
 +/*
 + * The boxes the settings dialog controls. `key` is the include's file name
 + * without its number (10_system.js -> system); the ids of `rows` are the
@@ -250,10 +246,21 @@ index e9379ef..d53a9f5 100644
 +	];
 +}
  
--		container.style.display = include.hide ? 'none' : 'block';
+-		btn.setAttribute('data-style', include.hide ? 'active' : 'inactive');
+-		btn.setAttribute('class', include.hide ? 'label notice' : 'label');
+-		btn.firstChild.data = include.hide ? _('Show') : _('Hide');
+-		btn.blur();
 +// The names a box has in the hide list: "system.temperature" per row, or just "ports"
 +function entryNames(entry) {
 +	return entry.rows ? entry.rows.map(function(row) { return entry.key + '.' + row.id; }) : [ entry.key ];
++}
+ 
+-		container.style.display = include.hide ? 'none' : 'block';
++function setHidden(hidden, name, hide) {
++	if (hide)
++		hidden[name] = true;
++	else
++		delete hidden[name];
 +}
  
 -		if (include.hide) {
@@ -264,16 +271,6 @@ index e9379ef..d53a9f5 100644
 -					[ _('Collecting data...') ])
 -				)
 -			);
-+function setHidden(hidden, name, hide) {
-+	if (hide)
-+		hidden[name] = true;
-+	else
-+		delete hidden[name];
-+}
- 
--			localStorage.removeItem(include.id);
--		}
--	},
 +/*
 + * The dialog is LuCI's own modal, buttons and checkboxes. Its own styles are a
 + * narrower modal with wider side margins, a line between the boxes, bold box
@@ -291,11 +288,20 @@ index e9379ef..d53a9f5 100644
 +	'.ov-box input[type="checkbox"]:indeterminate::after { top: 6px; left: 2px; width: 10px; height: 2px; background: var(--fg-color, currentColor) }'
 +].join('\n');
  
+-			localStorage.removeItem(include.id);
+-		}
+-	},
++// The Settings button sits on the right of the page title ("Status")
++var TITLE_CSS = [
++	'h2.ov-title { display: flex; align-items: center; justify-content: space-between; gap: 1em }',
++	'h2.ov-title .ov-open { flex: none; box-sizing: border-box; height: 36px; margin: 0; padding: 0 16px; font-size: 14px; line-height: 1 }'
++].join('\n');
+ 
 +return view.extend({
  	invokeIncludesLoad: function(includes, first_load) {
  		var tasks = [], has_load = false;
  
-@@ -59,7 +119,7 @@ return view.extend({
+@@ -59,7 +125,7 @@ return view.extend({
  	poll_status: function(includes, containers, first_load) {
  		return network.flushCache().then(L.bind(
  			this.invokeIncludesLoad, this, includes, first_load
@@ -304,7 +310,7 @@ index e9379ef..d53a9f5 100644
  			for (var i = 0; i < includes.length; i++) {
  				var content = null;
  
-@@ -80,36 +140,220 @@ return view.extend({
+@@ -80,36 +146,221 @@ return view.extend({
  				}
  
  				if (content != null) {
@@ -498,24 +504,25 @@ index e9379ef..d53a9f5 100644
 +	},
 +
 +	/*
-+	 * "Settings" goes into the header next to the "Refresh" and "Unsaved Changes"
-+	 * indicators, so it has their size. Indicators are ordered by id, and
-+	 * "overview-settings" sorts before "poll-status", which puts it on the left.
-+	 * Without an indicator area it returns a button to put on top of the page.
++	 * "Settings" is a button on the right of the page title ("Status"), which the
++	 * template prints above the view. The header indicators are small and stack
++	 * up on a phone, so it does not go there. Without that title it returns a
++	 * button to put on top of the page.
 +	 */
 +	placeSettingsButton: function() {
-+		var handler = L.bind(this.handleOpenSettings, this);
++		var button = E('button', {
++			'class': 'cbi-button cbi-button-positive ov-open',
++			'click': L.bind(this.handleOpenSettings, this)
++		}, [ _('Settings') ]);
 +
-+		if (!ui.showIndicator('overview-settings', _('Settings'), handler, 'active'))
-+			return E('div', { 'class': 'right' }, E('button', { 'class': 'cbi-button', 'click': handler }, [ _('Settings') ]));
++		var title = document.querySelector('h2[name="content"]');
 +
-+		// The theme's success colour, so it stands apart from the blue ones
-+		var el = document.querySelector('#indicators span[data-indicator="overview-settings"]');
++		if (!title)
++			return E('div', { 'class': 'right' }, button);
 +
-+		if (el) {
-+			el.style.backgroundColor = 'var(--success-color-high, #2e8b57)';
-+			el.style.color = 'var(--on-success-color, #fff)';
-+		}
++		title.classList.add('ov-title');
++		title.appendChild(E('style', {}, TITLE_CSS));
++		title.appendChild(button);
 +
 +		return null;
 +	},
@@ -539,7 +546,7 @@ index e9379ef..d53a9f5 100644
  
  		for (var i = 0; i < includes.length; i++) {
  			var title = null;
-@@ -122,27 +366,17 @@ return view.extend({
+@@ -122,27 +373,17 @@ return view.extend({
  						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
  					});
  
@@ -583,13 +590,13 @@ index 0000000..1538a5b
 +config overview 'main'
 diff --git a/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
 new file mode 100644
-index 0000000..4eed5e1
+index 0000000..d0d5454
 --- /dev/null
 +++ b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
 @@ -0,0 +1 @@
 +/etc/config/overview
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 36f2d9c..b4eae50 100644
+index 36f2d9c..dc3ba14 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -2,7 +2,7 @@
