@@ -111,8 +111,20 @@ jobs:
         working-directory: openwrt
         run: |
           cp ../config/xg-040g-md.config .config
+          # shown as "Build Version" on the LuCI status page (patch 0011); it changes every
+          # day, so it is added here and not kept in config/. The option only exists with the
+          # image and version menus switched on, otherwise defconfig drops it silently; those
+          # menus would also put the upstream version into the image file names, so keep that off.
+          {
+            echo 'CONFIG_IMAGEOPT=y'
+            echo 'CONFIG_VERSIONOPT=y'
+            echo 'CONFIG_VERSION_BUILD="${{ steps.ver.outputs.version }}"'
+            echo '# CONFIG_VERSION_FILENAMES is not set'
+            echo '# CONFIG_VERSION_CODE_FILENAMES is not set'
+          } >> .config
           make defconfig
           grep -E '^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md.*=y' .config
+          grep -Fx 'CONFIG_VERSION_BUILD="${{ steps.ver.outputs.version }}"' .config
 
       - name: Download sources
         working-directory: openwrt
