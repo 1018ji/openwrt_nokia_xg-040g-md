@@ -1,0 +1,102 @@
+LuCI status page: "Build Version" row under the PPE flow table.
+
+Shows DISTRIB_BUILD of /etc/openwrt_release (patches/0011, filled in by the
+firmware build), e.g. "20261201.8ee917f". The row is left out when the file has
+no such value, e.g. in a build made without the workflow. The file is read
+directly because `ubus call system board` does not report the field; the rpcd
+ACL gets read access to it.
+
+It is a row of the System box like the others, so the overview display settings
+(0006) list it under System: hiding it is stored as
+`list hide 'system.version'` in /etc/config/overview, and it is shown by default.
+
+diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
+index ea1725f..a137382 100644
+--- a/modules/luci-base/po/zh_Hans/base.po
++++ b/modules/luci-base/po/zh_Hans/base.po
+@@ -16893,3 +16893,7 @@ msgstr "其他挂载点"
+ #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+ msgid "Unable to stage the display settings: %s"
+ msgstr "无法暂存显示设置：%s"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++msgid "Build Version"
++msgstr "编译版本"
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+index 3113c1f..7628e51 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+@@ -84,6 +84,15 @@ function readPpeSummary() {
+ 	});
+ }
+ 
++// DISTRIB_BUILD of /etc/openwrt_release (written by the firmware build), empty when absent
++function readBuildVersion() {
++	return L.resolveDefault(fs.read('/etc/openwrt_release'), '').then(function(text) {
++		var m = String(text || '').match(/^DISTRIB_BUILD=(['"]?)(.*?)\1\s*$/m);
++
++		return m ? m[2].trim() : '';
++	});
++}
++
+ function loadTemperatures() {
+ 	return L.resolveDefault(uci.load('pon'), null).then(function() {
+ 		return Promise.all([ readCpuTemp(), readPonTemp() ]);
+@@ -102,7 +111,8 @@ return baseclass.extend({
+ 			uci.load('system'),
+ 			L.resolveDefault(loadTemperatures(), []),
+ 			L.resolveDefault(readCpuCores(), null),
+-			L.resolveDefault(readPpeSummary(), '')
++			L.resolveDefault(readPpeSummary(), ''),
++			L.resolveDefault(readBuildVersion(), '')
+ 		]);
+ 	},
+ 
+@@ -113,7 +123,8 @@ return baseclass.extend({
+ 		    unixtime    = data[3],
+ 		    temps       = data[5],
+ 		    cores       = data[6],
+-		    ppe         = data[7];
++		    ppe         = data[7],
++		    build       = data[8];
+ 
+ 		luciversion = luciversion.branch + ' ' + luciversion.revision;
+ 
+@@ -168,6 +179,11 @@ return baseclass.extend({
+ 			ids.push('ppe');
+ 		}
+ 
++		if (build) {
++			fields.push(_('Build Version'), build);
++			ids.push('version');
++		}
++
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		for (var i = 0; i < fields.length; i += 2) {
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+index b6ecf90..d005be7 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+@@ -40,7 +40,8 @@ function getLayout() {
+ 			{ id: 'uptime',      label: _('Uptime') },
+ 			{ id: 'load',        label: _('Load Average') },
+ 			{ id: 'temperature', label: _('Temperature') },
+-			{ id: 'ppe',         label: _('PPE flow table') }
++			{ id: 'ppe',         label: _('PPE flow table') },
++			{ id: 'version',     label: _('Build Version') }
+ 		] },
+ 		{ key: 'memory', rows: [
+ 			{ id: 'available', label: _('Total Available') },
+diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+index dc3ba14..f5dc76c 100644
+--- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
++++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+@@ -5,6 +5,7 @@
+ 			"uci": [ "device_aliases", "overview", "pon" ],
+ 			"file": {
+ 				"/etc/board.json": [ "read" ],
++				"/etc/openwrt_release": [ "read" ],
+ 				"/proc/cpuinfo": [ "read" ],
+ 				"/sys/class/thermal/thermal_zone*/type": [ "read" ],
+ 				"/sys/class/thermal/thermal_zone*/temp": [ "read" ],

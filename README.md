@@ -5,7 +5,7 @@ Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形
 | 路径 | 说明 |
 | --- | --- |
 | `versions.lock` | **所有**固定的外部提交（OpenWrt、fullcone、feeds），升级时只改这个文件 |
-| `patches/` | 打到 OpenWrt 上的 `git am` 补丁系列：xPON 内核补丁、设备（DTS + 板级）、libnftnl 编译修复、连接数上限、procd 看门狗超时、启动日志清理（overlayfs xino、gpio-button-hotplug 内核污染提示）、去掉 airoha_fan 脚本，最后是首次启动默认值 |
+| `patches/` | 打到 OpenWrt 上的 `git am` 补丁系列：xPON 内核补丁、设备（DTS + 板级）、libnftnl 编译修复、连接数上限、procd 看门狗超时、启动日志清理（overlayfs xino、gpio-button-hotplug 内核污染提示）、去掉 airoha_fan 脚本、`/etc/openwrt_release` 新增 `DISTRIB_BUILD`，最后是首次启动默认值 |
 | `feed-patches/<feed>/` | 打到各 feed 上的补丁，在 `feeds update` 之后应用：luci（状态页及其显示设置、去掉 iwinfo、精简菜单、防火墙页的 fullcone 选项）、packages（Rust 使用预编译 LLVM）、pon_userspace（ip-tiny） |
 | `config/xg-040g-md.config` | `make defconfig` 的种子配置，按主题分组 |
 | `scripts/prepare.sh` | 按固定版本组装 `./openwrt`：上游、补丁、fullcone 文件、feeds 列表 |
@@ -60,6 +60,7 @@ make download -j$(nproc) && make -j$(nproc)
 - **状态页**（`feed-patches/luci`）：
   - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在 `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
   - 系统面板：*温度*（`CPU: x °C, PON: y °C`）、带核数的*架构*（`ARMv8 Processor rev 4 x 4`）和 *PPE 流表*。读不到的值不显示。
+  - 系统面板的*编译版本*（`20261201.8ee917f`，与 release 标签一致），排在 *PPE 流表* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
   - 去掉了“系统 > 插件”和“网络 > 网络诊断”两个菜单。
 - **首次启动默认值**（`99-custom-defaults`，一个脚本；改里面的值就能调整；恢复出厂设置后会再次运行，保留配置的 sysupgrade 不会）：
   - WAN：PON 口上的 VLAN 10 PPPoE 拨号（`pon0.10`），没有 `wan6`；PPPoE 账号密码到设备上自己填（LuCI → 网络 → 接口 → wan）
