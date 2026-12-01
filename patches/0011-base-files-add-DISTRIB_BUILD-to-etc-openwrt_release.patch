@@ -1,0 +1,72 @@
+From 4e4f0d956510247e7d4e96d4a4cf4fe743aeeb3c Mon Sep 17 00:00:00 2001
+From: 1018ji <hyy126126@126.com>
+Date: Tue, 1 Dec 2026 16:02:05 +0800
+Subject: [PATCH] base-files: add DISTRIB_BUILD to /etc/openwrt_release
+
+A new CONFIG_VERSION_BUILD string ("Build version" under Version
+configuration) is written to /etc/openwrt_release as DISTRIB_BUILD. It has
+its own sed placeholder, %E, and leaves DISTRIB_RELEASE and
+DISTRIB_DESCRIPTION alone. The value is empty when the option is not set.
+---
+ include/version.mk                           | 4 ++++
+ package/base-files/files/etc/openwrt_release | 1 +
+ package/base-files/image-config.in           | 7 +++++++
+ 3 files changed, 12 insertions(+)
+
+diff --git a/include/version.mk b/include/version.mk
+index b1e414f..73d6920 100644
+--- a/include/version.mk
++++ b/include/version.mk
+@@ -23,6 +23,7 @@ PKG_CONFIG_DEPENDS += \
+ 	CONFIG_VERSION_SUPPORT_URL \
+ 	CONFIG_VERSION_FIRMWARE_URL \
+ 	CONFIG_VERSION_HWREV \
++	CONFIG_VERSION_BUILD \
+ 
+ sanitize = $(call tolower,$(subst _,-,$(subst $(space),-,$(1))))
+ 
+@@ -63,6 +64,8 @@ VERSION_PRODUCT:=$(if $(VERSION_PRODUCT),$(VERSION_PRODUCT),Generic)
+ VERSION_HWREV:=$(call qstrip,$(CONFIG_VERSION_HWREV))
+ VERSION_HWREV:=$(if $(VERSION_HWREV),$(VERSION_HWREV),v0)
+ 
++VERSION_BUILD:=$(call qstrip,$(CONFIG_VERSION_BUILD))
++
+ define taint2sym
+ $(CONFIG_$(firstword $(subst :, ,$(subst +,,$(subst -,,$(1))))))
+ endef
+@@ -113,4 +116,5 @@ VERSION_SED_SCRIPT:=$(SED) 's,%U,$(call sed_escape,$(VERSION_REPO)),g' \
+ 	-e 's,%f,$(call sed_escape,$(VERSION_FIRMWARE_URL)),g' \
+ 	-e 's,%P,$(call sed_escape,$(VERSION_PRODUCT)),g' \
+ 	-e 's,%h,$(call sed_escape,$(VERSION_HWREV)),g' \
++	-e 's,%E,$(call sed_escape,$(VERSION_BUILD)),g' \
+ 	-e 's,%B,$(call sed_escape,$(SOURCE_DATE_EPOCH)),g'
+diff --git a/package/base-files/files/etc/openwrt_release b/package/base-files/files/etc/openwrt_release
+index d03400c..60665e5 100644
+--- a/package/base-files/files/etc/openwrt_release
++++ b/package/base-files/files/etc/openwrt_release
+@@ -5,3 +5,4 @@ DISTRIB_TARGET='%S'
+ DISTRIB_ARCH='%A'
+ DISTRIB_DESCRIPTION='%D %V %C'
+ DISTRIB_TAINTS='%t'
++DISTRIB_BUILD='%E'
+diff --git a/package/base-files/image-config.in b/package/base-files/image-config.in
+index 2414934..5869f9f 100644
+--- a/package/base-files/image-config.in
++++ b/package/base-files/image-config.in
+@@ -269,6 +269,13 @@ if VERSIONOPT
+ 			This is the hardware revision string embedded in /etc/device_info
+ 			Useful for OEMs building OpenWrt based firmware
+ 
++	config VERSION_BUILD
++		string
++		prompt "Build version"
++		help
++			This is the build version string embedded in /etc/openwrt_release
++			as DISTRIB_BUILD. The value stays empty when this is not set.
++
+ 	config VERSION_FILENAMES
+ 		bool
+ 		prompt "Version number in filenames"
+-- 
+2.54.0 (Apple Git-157)
+
