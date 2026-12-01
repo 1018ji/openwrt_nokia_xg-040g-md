@@ -1,0 +1,29 @@
+LuCI status page: drop the DUID and IAID columns of the DHCPv4 lease table.
+
+The DHCPv4 list is Interface (when odhcpd serves DHCPv4), Hostname, IPv4
+address, MAC address, Remaining time and the Reserve IP button. The DHCPv6
+list keeps its DUID and IAID columns. Static leases are matched on the lease
+data and not on what is displayed, so Reserve IP is unaffected.
+
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
+index 5aba365..16121ce 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
+@@ -115,8 +115,6 @@ return baseclass.extend({
+ 				E('th', { 'class': 'th' }, _('Hostname')),
+ 				E('th', { 'class': 'th' }, _('IPv4 address')),
+ 				E('th', { 'class': 'th' }, _('MAC address')),
+-				E('th', { 'class': 'th' }, _('DUID')),
+-				E('th', { 'class': 'th' }, _('IAID')),
+ 				E('th', { 'class': 'th' }, _('Remaining time')),
+ 				isReadonlyView ? E([]) : E('th', { 'class': 'th cbi-section-actions' }, _('Static Lease'))
+ 			])
+@@ -148,8 +146,6 @@ return baseclass.extend({
+ 				deviceAliases.renderHostnameCell(lease, host || '-', !isReadonlyView),
+ 				lease.ipaddr,
+ 				'%h'.format(vendor ? lease.macaddr + ` (${vendor})` : lease.macaddr),
+-				lease.duid || '-',
+-				lease.iaid || '-',
+ 				exp,
+ 			];
+ 

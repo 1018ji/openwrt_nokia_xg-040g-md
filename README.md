@@ -61,6 +61,7 @@ make download -j$(nproc) && make -j$(nproc)
   - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在 `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
   - 系统面板：*温度*（`CPU: x °C, PON: y °C`）、带核数的*架构*（`ARMv8 Processor rev 4 x 4`）和 *PPE 流表*。读不到的值不显示。
   - 系统面板的*编译版本*（`20261201.8ee917f`，与 release 标签一致），排在 *PPE 流表* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
+  - DHCPv4 租约表去掉了 DUID 和 IAID 两列（`feed-patches/luci/0008`）；DHCPv6 租约表保持不变。“预留 IP”按租约数据匹配，不受影响。
   - 去掉了“系统 > 插件”和“网络 > 网络诊断”两个菜单。
 - **首次启动默认值**（`99-custom-defaults`，一个脚本；改里面的值就能调整；恢复出厂设置后会再次运行，保留配置的 sysupgrade 不会）：
   - WAN：PON 口上的 VLAN 10 PPPoE 拨号（`pon0.10`），没有 `wan6`；PPPoE 账号密码到设备上自己填（LuCI → 网络 → 接口 → wan）
