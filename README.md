@@ -7,7 +7,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | Path | What |
 | --- | --- |
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, feeds). The only file to bump. |
-| `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), NAT build fix and conntrack limit, first-boot defaults |
+| `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), libnftnl build fix, conntrack limit, procd watchdog timeout, boot-log cleanups (overlayfs xino, gpio-button-hotplug taint), and last the first-boot defaults |
 | `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo, trimmed menus, fullcone options in the firewall page), packages (Rust with the prebuilt LLVM), pon_userspace (ip-tiny) |
 | `config/xg-040g-md.config` | Seed for `make defconfig`, grouped by topic |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, feeds list |
@@ -71,6 +71,8 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
   The firewall page gets its options too (global switch, per-zone switch, protocols; Chinese included)
   via `feed-patches/luci/0005`.
 - **Conntrack limit** `nf_conntrack_max=65536` (the automatic size for 512 MB is about 16k).
+- **Watchdog timeout** 24 s in procd (default 30 s). The Airoha watchdog tops out at 28 s, so 30 s was
+  rejected (`WDT failed to set timeout 30s`) and procd fell back to the driver's 24 s; now it asks for 24 s directly.
 - **Status page** (`feed-patches/luci`):
   - an editable name next to each DHCPv4 lease (a pencil), per MAC, stored in
     `/etc/config/device_aliases` and kept across sysupgrade. Display only: DNS and DHCP assignment are
