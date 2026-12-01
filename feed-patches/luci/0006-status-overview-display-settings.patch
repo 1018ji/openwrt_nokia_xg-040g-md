@@ -15,7 +15,7 @@ The dialog is a native modal: Dismiss (or Esc) throws the changes away, Save
 shows them on the page and stages them like any other UCI edit. The
 "Unsaved Changes" indicator in the header appears and Save & Apply makes them
 permanent. What is hidden lives in
-/etc/config/luci_overview (kept across sysupgrade), so every browser sees the
+/etc/config/overview (kept across sysupgrade), so every browser sees the
 same page. Only hidden entries are listed, so new rows are shown by default:
     config overview 'main'
             list hide 'system.temperature'
@@ -51,7 +51,7 @@ index eea3c35..9613fa8 100644
  
  define Package/luci-mod-status/conffiles
  /etc/config/device_aliases
-+/etc/config/luci_overview
++/etc/config/overview
  endef
  
  include ../../luci.mk
@@ -192,7 +192,7 @@ index e9379ef..d53a9f5 100644
 -
 -		include.hide = !include.hide;
 +/*
-+ * Which parts of the overview are shown is kept in /etc/config/luci_overview:
++ * Which parts of the overview are shown is kept in /etc/config/overview:
 + *
 + *   config overview 'main'
 + *           list hide 'system.temperature'     # one row of a box
@@ -202,7 +202,7 @@ index e9379ef..d53a9f5 100644
 + * Like any other UCI edit the change is only staged ("Unsaved Changes" in the
 + * header); Save & Apply makes it permanent.
 + */
-+var CONFIG = 'luci_overview',
++var CONFIG = 'overview',
 +    SECTION = 'main';
  
 -		btn.setAttribute('data-style', include.hide ? 'active' : 'inactive');
@@ -574,11 +574,11 @@ index e9379ef..d53a9f5 100644
  				container
  			]));
  
-diff --git a/modules/luci-mod-status/root/etc/config/luci_overview b/modules/luci-mod-status/root/etc/config/luci_overview
+diff --git a/modules/luci-mod-status/root/etc/config/overview b/modules/luci-mod-status/root/etc/config/overview
 new file mode 100644
 index 0000000..1538a5b
 --- /dev/null
-+++ b/modules/luci-mod-status/root/etc/config/luci_overview
++++ b/modules/luci-mod-status/root/etc/config/overview
 @@ -0,0 +1 @@
 +config overview 'main'
 diff --git a/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
@@ -587,7 +587,7 @@ index 0000000..4eed5e1
 --- /dev/null
 +++ b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
 @@ -0,0 +1 @@
-+/etc/config/luci_overview
++/etc/config/overview
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 index 36f2d9c..b4eae50 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
@@ -597,7 +597,7 @@ index 36f2d9c..b4eae50 100644
  		"description": "Grant access to main status display",
  		"read": {
 -			"uci": [ "device_aliases", "pon" ],
-+			"uci": [ "device_aliases", "luci_overview", "pon" ],
++			"uci": [ "device_aliases", "overview", "pon" ],
  			"file": {
  				"/etc/board.json": [ "read" ],
  				"/proc/cpuinfo": [ "read" ],
@@ -606,7 +606,7 @@ index 36f2d9c..b4eae50 100644
  		},
  		"write": {
 -			"uci": [ "dhcp", "device_aliases" ]
-+			"uci": [ "dhcp", "device_aliases", "luci_overview" ]
++			"uci": [ "dhcp", "device_aliases", "overview" ]
  		}
  	},
  
