@@ -76,7 +76,7 @@ make download -j$(nproc) && make -j$(nproc)
 - 原厂分区布局的 `nokia_xg-040g-md` 配置（没有 PON 校准单元），以及 PonWrt 的 `md-ubi-usb-sfp` 变体（把 USB 3.0 SerDes 用作第 5 个 2.5G 口）。
 - 来自 PonWrt 的：`980-revert-fraglist-gro-by-default`、`999-mt7530-trap-frames-to-conduit`（与 PON 无关）以及去掉 `linux,usable-memory-range`。
 - 来自 openwrt-sonic-fullcone 的：fw3 和 iptables 补丁（它的 LuCI 补丁有使用，见 `feed-patches/luci/0005`）。
-- **无线库**（`libiwinfo`、`rpcd-mod-iwinfo`）：这台设备没有无线，所以 luci 的状态页和网络页不再依赖它们。要启用无线时，在 `feed-patches/luci/0003` 里把依赖加回去。
+- **无线相关依赖**（`libiwinfo`、`rpcd-mod-iwinfo`，以及只用于生成 Wi-Fi 二维码的 `luci-lib-uqr`）：这台设备没有无线，所以 luci 的状态页和网络页不再依赖它们。要启用无线时，在 `feed-patches/luci/0003` 里把依赖加回去。
 - **USB 驱动**（usb-core、xhci、usb3、存储、文件系统、端口指示灯）。这个口只供电：`kmod-regulator-userspace-consumer` 保留，因为它让 5 V 电源保持开启；没有它，内核会在开机后不久把没人使用的稳压器关掉。
 - **内核**：符号表（`KALLSYMS`，解压后约 1 MB，所以 oops 回溯里只有原始地址；要调试崩溃时再打开）、`KERNEL_WERROR`、MPTCP、SRv6、io_uring、AIO、swap、core dump、fanotify、cgroups、net/user/time 命名空间、mqueue 以及组播路由（没有 IPTV）。`procd-ujail` 保留，它只需要 base、UTS、IPC 和 PID 命名空间。
 - **用户空间**：Dropbear 的客户端、agent、远程转发和 FIDO 密钥，以及少数 busybox 小程序（brctl、swap、loop 和 cifs 挂载、netmsg）。
