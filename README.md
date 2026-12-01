@@ -8,7 +8,7 @@ ported from [PonWrt](https://github.com/pbs05/ponwrt).
 | --- | --- |
 | `versions.lock` | **Every** pinned external commit (OpenWrt, fullcone, feeds). The only file to bump. |
 | `patches/` | `git am` series for OpenWrt: xPON kernel patches, device (DTS + board), libnftnl build fix, conntrack limit, procd watchdog timeout, boot-log cleanups (overlayfs xino, gpio-button-hotplug taint), and last the first-boot defaults |
-| `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page, no iwinfo, trimmed menus, fullcone options in the firewall page), packages (Rust with the prebuilt LLVM), pon_userspace (ip-tiny) |
+| `feed-patches/<feed>/` | Patches for a feed, applied after `feeds update`: luci (status page and its display settings, no iwinfo, trimmed menus, fullcone options in the firewall page), packages (Rust with the prebuilt LLVM), pon_userspace (ip-tiny) |
 | `config/xg-040g-md.config` | Seed for `make defconfig`, grouped by topic |
 | `scripts/prepare.sh` | Assemble `./openwrt` from the pins: upstream, patches, fullcone files, feeds list |
 | `scripts/apply-feed-patches.sh` | Apply every `feed-patches/<feed>` to `<feeds-dir>/<feed>`; safe to re-run |
@@ -78,6 +78,12 @@ Only the `.itb` images (sysupgrade and recovery) are published, each with a `<na
     `/etc/config/device_aliases` and kept across sysupgrade. Display only: DNS and DHCP assignment are
     untouched, DHCPv6 stays as upstream. Saving only raises the header's "Unsaved Changes" indicator;
     the usual Save & Apply applies it.
+  - a green *Settings* label in the header (left of *Refresh*) opens a dialog for what the page shows:
+    every row of System, Memory and Storage, the Ports and Network boxes as a whole, and the DHCPv4
+    and DHCPv6 lists each on their own. A box header is ticked, half ticked or empty depending on its
+    rows. The choice is stored in `/etc/config/luci_overview` (kept across sysupgrade) and holds only
+    what is hidden. Like any UCI edit it is staged first ("Unsaved Changes"); Save & Apply makes it
+    permanent.
   - on the System box: *Temperature* (`CPU: x °C, PON: y °C`), *Architecture* with the core count
     (`ARMv8 Processor rev 4 x 4`) and *PPE flow table*. A value that cannot be
     read is omitted.

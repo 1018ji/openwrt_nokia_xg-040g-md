@@ -1,0 +1,612 @@
+LuCI status overview: a Settings dialog for what the page shows.
+
+A green "Settings" label in the header, left of "Refresh" and the same size as
+the header indicators, opens a dialog with a checkbox tree. Each box (System, Memory, Storage,
+Ports, Network, DHCP Leases) has a header checkbox that is ticked when
+everything under it is shown, empty when nothing is, and half ticked otherwise;
+clicking it switches the whole box.
+ - System, Memory and Storage: every row on its own (Storage also has one switch for
+   the other mounts, e.g. tmpfs (/tmp/.ujail)).
+ - Ports and Network: the box as a whole.
+ - DHCP Leases: the DHCPv4 and the DHCPv6 list each on its own.
+A box with every row switched off disappears, and is no longer polled.
+
+The dialog is a native modal: Dismiss (or Esc) throws the changes away, Save
+shows them on the page and stages them like any other UCI edit. The
+"Unsaved Changes" indicator in the header appears and Save & Apply makes them
+permanent. What is hidden lives in
+/etc/config/luci_overview (kept across sysupgrade), so every browser sees the
+same page. Only hidden entries are listed, so new rows are shown by default:
+    config overview 'main'
+            list hide 'system.temperature'
+            list hide 'ports'
+The per-box Hide buttons are gone. Without write permission the page is shown
+as configured and has no Settings button.
+
+diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
+index 216b037..ea1725f 100644
+--- a/modules/luci-base/po/zh_Hans/base.po
++++ b/modules/luci-base/po/zh_Hans/base.po
+@@ -16881,3 +16881,15 @@ msgstr "温度"
+ #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+ msgid "PPE flow table"
+ msgstr "PPE 流表"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Overview display settings"
++msgstr "概览显示设置"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Other mounts"
++msgstr "其他挂载点"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Unable to stage the display settings: %s"
++msgstr "无法暂存显示设置：%s"
+diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
+index eea3c35..9613fa8 100644
+--- a/modules/luci-mod-status/Makefile
++++ b/modules/luci-mod-status/Makefile
+@@ -15,6 +15,7 @@ PKG_LICENSE:=Apache-2.0
+ 
+ define Package/luci-mod-status/conffiles
+ /etc/config/device_aliases
++/etc/config/luci_overview
+ endef
+ 
+ include ../../luci.mk
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+index 80587bf..3113c1f 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+@@ -149,22 +149,29 @@ return baseclass.extend({
+ 			) : null
+ 		];
+ 
++		// Row ids, in the order of `fields`; the overview settings use them to hide rows
++		var ids = [ 'hostname', 'model', 'arch', 'platform', 'firmware', 'kernel', 'time', 'uptime', 'load' ];
++
+ 		var temperature = [ [ 'CPU', temps[0] ], [ 'PON', temps[1] ] ].filter(function(item) {
+ 			return typeof(item[1]) == 'number';
+ 		}).map(function(item) {
+ 			return '%s: %.1f °C'.format(item[0], item[1]);
+ 		}).join(', ');
+ 
+-		if (temperature)
++		if (temperature) {
+ 			fields.push(_('Temperature'), temperature);
++			ids.push('temperature');
++		}
+ 
+-		if (ppe)
++		if (ppe) {
+ 			fields.push(_('PPE flow table'), ppe);
++			ids.push('ppe');
++		}
+ 
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		for (var i = 0; i < fields.length; i += 2) {
+-			table.appendChild(E('tr', { 'class': 'tr' }, [
++			table.appendChild(E('tr', { 'class': 'tr', 'data-row': ids[i / 2] }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ fields[i] ]),
+ 				E('td', { 'class': 'td left' }, [ (fields[i + 1] != null) ? fields[i + 1] : '?' ])
+ 			]));
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js
+index 0a885c0..6a2cfa7 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js
+@@ -36,19 +36,28 @@ return baseclass.extend({
+ 			_('Used'),            (mem.total && mem.free) ? (mem.total - mem.free) : null, mem.total,
+ 		];
+ 
+-		if (mem.buffered)
++		// Row ids, in the order of `fields`; the overview settings use them to hide rows
++		var ids = [ 'available', 'used' ];
++
++		if (mem.buffered) {
+ 			fields.push(_('Buffered'), mem.buffered, mem.total);
++			ids.push('buffered');
++		}
+ 
+-		if (mem.cached)
++		if (mem.cached) {
+ 			fields.push(_('Cached'), mem.cached, mem.total);
++			ids.push('cached');
++		}
+ 
+-		if (swap.total > 0)
++		if (swap.total > 0) {
+ 			fields.push(_('Swap free'), swap.free, swap.total);
++			ids.push('swap');
++		}
+ 
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		for (var i = 0; i < fields.length; i += 3) {
+-			table.appendChild(E('tr', { 'class': 'tr' }, [
++			table.appendChild(E('tr', { 'class': 'tr', 'data-row': ids[i / 3] }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ fields[i] ]),
+ 				E('td', { 'class': 'td left' }, [
+ 					(fields[i + 1] != null) ? progressbar(fields[i + 1], fields[i + 2], true) : '?'
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
+index 60661f6..7768b13 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
+@@ -71,10 +71,15 @@ return baseclass.extend({
+ 			existenceChk(fields, name, { used: used, size: entry.size });
+ 		}
+ 
++		// Row ids the overview settings use to hide rows; every other mount shares one
++		var ids = {};
++		ids[_('Disk space')] = 'root';
++		ids[_('Temp space')] = 'tmp';
++
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		Object.keys(fields).forEach(function(key) {
+-			table.appendChild(E('tr', { 'class': 'tr' }, [
++			table.appendChild(E('tr', { 'class': 'tr', 'data-row': ids[key] || 'mounts' }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ key ]),
+ 				E('td', { 'class': 'td left' }, [
+ 					(fields[key].used != null) ? progressbar(fields[key].used, fields[key].size, true) : '?'
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
+index e067859..5aba365 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
+@@ -235,11 +235,16 @@ return baseclass.extend({
+ 			return columns;
+ 		}, this)), E('em', _('No active leases found')));
+ 
++		// data-row: the overview settings hide each list on its own
+ 		return E([
+-			E('h3', _('Active DHCPv4 Leases')),
+-			table,
+-			E('h3', _('Active DHCPv6 Leases')),
+-			table6
++			E('div', { 'data-row': 'dhcp4' }, [
++				E('h3', _('Active DHCPv4 Leases')),
++				table
++			]),
++			E('div', { 'data-row': 'dhcp6' }, [
++				E('h3', _('Active DHCPv6 Leases')),
++				table6
++			])
+ 		]);
+ 	},
+ 
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+index e9379ef..d53a9f5 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+@@ -4,34 +4,94 @@
+ 'require poll';
+ 'require fs';
+ 'require network';
++'require uci';
+ 'require ui';
+ 
+-return view.extend({
+-	handleToggleSection: function(include, container, ev) {
+-		var btn = ev.currentTarget;
+-
+-		include.hide = !include.hide;
++/*
++ * Which parts of the overview are shown is kept in /etc/config/luci_overview:
++ *
++ *   config overview 'main'
++ *           list hide 'system.temperature'     # one row of a box
++ *           list hide 'ports'                  # a whole box without rows
++ *
++ * Only what is hidden is stored, so everything new shows up by default.
++ * Like any other UCI edit the change is only staged ("Unsaved Changes" in the
++ * header); Save & Apply makes it permanent.
++ */
++var CONFIG = 'luci_overview',
++    SECTION = 'main';
+ 
+-		btn.setAttribute('data-style', include.hide ? 'active' : 'inactive');
+-		btn.setAttribute('class', include.hide ? 'label notice' : 'label');
+-		btn.firstChild.data = include.hide ? _('Show') : _('Hide');
+-		btn.blur();
++/*
++ * The boxes the settings dialog controls. `key` is the include's file name
++ * without its number (10_system.js -> system); the ids of `rows` are the
++ * data-row attributes the include puts on its rows. A box that is not listed
++ * here (DSL, wireless) cannot be hidden.
++ */
++function getLayout() {
++	return [
++		{ key: 'system', rows: [
++			{ id: 'hostname',    label: _('Hostname') },
++			{ id: 'model',       label: _('Model') },
++			{ id: 'arch',        label: _('Architecture') },
++			{ id: 'platform',    label: _('Target Platform') },
++			{ id: 'firmware',    label: _('Firmware Version') },
++			{ id: 'kernel',      label: _('Kernel Version') },
++			{ id: 'time',        label: _('Local Time') },
++			{ id: 'uptime',      label: _('Uptime') },
++			{ id: 'load',        label: _('Load Average') },
++			{ id: 'temperature', label: _('Temperature') },
++			{ id: 'ppe',         label: _('PPE flow table') }
++		] },
++		{ key: 'memory', rows: [
++			{ id: 'available', label: _('Total Available') },
++			{ id: 'used',      label: _('Used') },
++			{ id: 'buffered',  label: _('Buffered') },
++			{ id: 'cached',    label: _('Cached') }
++		] },
++		{ key: 'storage', rows: [
++			{ id: 'root', label: _('Disk space') },
++			{ id: 'tmp',  label: _('Temp space') },
++			{ id: 'mounts', label: _('Other mounts') }
++		] },
++		{ key: 'ports' },
++		{ key: 'network' },
++		{ key: 'dhcp', rows: [
++			{ id: 'dhcp4', label: _('Active DHCPv4 Leases') },
++			{ id: 'dhcp6', label: _('Active DHCPv6 Leases') }
++		] }
++	];
++}
+ 
+-		container.style.display = include.hide ? 'none' : 'block';
++// The names a box has in the hide list: "system.temperature" per row, or just "ports"
++function entryNames(entry) {
++	return entry.rows ? entry.rows.map(function(row) { return entry.key + '.' + row.id; }) : [ entry.key ];
++}
+ 
+-		if (include.hide) {
+-			localStorage.setItem(include.id, 'hide');
+-		} else {
+-			dom.content(container,
+-				E('p', {}, E('em', { 'class': 'spinning' },
+-					[ _('Collecting data...') ])
+-				)
+-			);
++function setHidden(hidden, name, hide) {
++	if (hide)
++		hidden[name] = true;
++	else
++		delete hidden[name];
++}
+ 
+-			localStorage.removeItem(include.id);
+-		}
+-	},
++/*
++ * The dialog is LuCI's own modal, buttons and checkboxes. Its own styles are a
++ * narrower modal with wider side margins, a line between the boxes, bold box
++ * titles, the rows below them in two columns starting under the title text,
++ * and a dash for a half ticked checkbox (the theme has no style for it).
++ */
++var SETTINGS_CSS = [
++	'.modal.ov-modal { max-width: 650px; padding-left: 2em; padding-right: 2em }',
++	'.ov-box { padding: .6em 0; border-top: 1px solid var(--border-color-medium, #ddd) }',
++	'.ov-box:first-child { border-top: 0; padding-top: 0 }',
++	'.ov-head { display: flex; align-items: center; gap: .5em; font-weight: bold }',
++	'.ov-count { margin-left: auto; font-weight: normal }',
++	'.ov-rows { display: grid; grid-template-columns: 1fr 1fr; gap: .4em 1em; padding: .5em 0 0 calc(14px + .5em) }',
++	'.ov-row { display: flex; align-items: center; gap: .5em }',
++	'.ov-box input[type="checkbox"]:indeterminate::after { top: 6px; left: 2px; width: 10px; height: 2px; background: var(--fg-color, currentColor) }'
++].join('\n');
+ 
++return view.extend({
+ 	invokeIncludesLoad: function(includes, first_load) {
+ 		var tasks = [], has_load = false;
+ 
+@@ -59,7 +119,7 @@ return view.extend({
+ 	poll_status: function(includes, containers, first_load) {
+ 		return network.flushCache().then(L.bind(
+ 			this.invokeIncludesLoad, this, includes, first_load
+-		)).then(function(results) {
++		)).then(L.bind(function(results) {
+ 			for (var i = 0; i < includes.length; i++) {
+ 				var content = null;
+ 
+@@ -80,36 +140,220 @@ return view.extend({
+ 				}
+ 
+ 				if (content != null) {
+-					containers[i].parentNode.style.display = '';
++					includes[i].hasContent = true;
+ 					containers[i].parentNode.classList.add('fade-in');
+ 
+-					if (!includes[i].hide)
+-						dom.content(containers[i], content);
++					// A hidden box is still filled on the first load, so showing it later is instant
++					dom.content(containers[i], content);
+ 				}
+ 			}
+ 
++			this.applyVisibility(false);
++
+ 			var ssi = document.querySelector('div.includes');
+ 			if (ssi) {
+ 				ssi.style.display = '';
+ 				ssi.classList.add('fade-in');
+ 			}
+-		});
++		}, this));
+ 	},
+ 
+ 	load: function() {
+-		return L.resolveDefault(fs.list('/www' + L.resource('view/status/include')), []).then(function(entries) {
+-			return Promise.all(entries.filter(function(e) {
+-				return (e.type == 'file' && e.name.match(/\.js$/));
+-			}).map(function(e) {
+-				return 'view.status.include.' + e.name.replace(/\.js$/, '');
+-			}).sort().map(function(n) {
+-				return L.require(n);
+-			}));
++		return Promise.all([
++			L.resolveDefault(fs.list('/www' + L.resource('view/status/include')), []).then(function(entries) {
++				return Promise.all(entries.filter(function(e) {
++					return (e.type == 'file' && e.name.match(/\.js$/));
++				}).map(function(e) {
++					return e.name.replace(/\.js$/, '');
++				}).sort().map(function(n) {
++					return L.require('view.status.include.' + n).then(function(inc) {
++						inc.statusKey = n.replace(/^\d+_/, '');
++						return inc;
++					});
++				}));
++			}),
++			L.resolveDefault(uci.load(CONFIG), null)
++		]);
++	},
++
++	// A box is hidden when it is switched off, or when every row of it is
++	isBoxHidden: function(entry) {
++		return entryNames(entry).every(function(name) { return this.hidden[name]; }, this);
++	},
++
++	getEntry: function(key) {
++		return this.layout.filter(function(e) { return e.key == key; })[0];
++	},
++
++	// Apply the hidden set to the page; with `poll` a box that just came back is refreshed right away
++	applyVisibility: function(poll) {
++		var reappeared = false;
++
++		this.includes.forEach(function(inc, i) {
++			var entry = this.getEntry(inc.statusKey),
++			    hide = entry ? this.isBoxHidden(entry) : false;
++
++			this.containers[i].querySelectorAll('[data-row]').forEach(function(el) {
++				el.style.display = this.hidden[inc.statusKey + '.' + el.getAttribute('data-row')] ? 'none' : '';
++			}, this);
++
++			if (inc.hide && !hide)
++				reappeared = true;
++
++			inc.hide = hide;
++			this.containers[i].parentNode.style.display = (inc.hasContent && !hide) ? '' : 'none';
++		}, this);
++
++		if (poll && reappeared)
++			this.poll_status(this.includes, this.containers, false);
++	},
++
++	// Stage the hide list as a UCI change, in the order of the dialog
++	saveHidden: function() {
++		var hide = [];
++
++		this.layout.forEach(function(entry) {
++			entryNames(entry).forEach(function(name) {
++				if (this.hidden[name])
++					hide.push(name);
++			}, this);
++		}, this);
++
++		if (!uci.get(CONFIG, SECTION))
++			uci.add(CONFIG, 'overview', SECTION);
++
++		if (hide.length)
++			uci.set(CONFIG, SECTION, 'hide', hide);
++		else
++			uci.unset(CONFIG, SECTION, 'hide');
++
++		// Stage the change and refresh the "Unsaved Changes" indicator of the header
++		return uci.save().then(L.bind(ui.changes.init, ui.changes)).catch(function(err) {
++			ui.addNotification(null, E('p', _('Unable to stage the display settings: %s').format(err.message || err)));
+ 		});
+ 	},
+ 
+-	render: function(includes) {
+-		var rv = E([]), containers = [];
++	// One box of the dialog: a bold title with a checkbox showing all / some / none
++	// of its rows, then the rows below it. It edits `draft` (the hide list as an
++	// object), not the page.
++	renderSettingsBox: function(entry, draft) {
++		var names = entryNames(entry),
++		    head = E('input', { 'type': 'checkbox' }),
++		    count = E('span', { 'class': 'ov-count' }),
++		    inputs = {};
++
++		var refresh = function() {
++			var shown = names.filter(function(name) { return !draft[name]; }).length;
++
++			head.checked = (shown == names.length);
++			head.indeterminate = (shown > 0 && shown < names.length);
++			count.textContent = '%d / %d'.format(shown, names.length);
++
++			names.forEach(function(name) {
++				if (inputs[name])
++					inputs[name].checked = !draft[name];
++			});
++		};
++
++		// A click turns a partly ticked box fully on, a fully ticked one off
++		head.addEventListener('change', function() {
++			names.forEach(function(name) { setHidden(draft, name, !head.checked); });
++			refresh();
++		});
++
++		var rows = (entry.rows || []).map(function(row) {
++			var name = entry.key + '.' + row.id,
++			    input = inputs[name] = E('input', { 'type': 'checkbox' });
++
++			input.addEventListener('change', function() {
++				setHidden(draft, name, !input.checked);
++				refresh();
++			});
++
++			return E('label', { 'class': 'ov-row' }, [ input, row.label ]);
++		});
++
++		refresh();
++
++		return E('div', { 'class': 'ov-box' }, [
++			E('label', { 'class': 'ov-head' }, [ head, entry.title, entry.rows ? count : '' ]),
++			entry.rows ? E('div', { 'class': 'ov-rows' }, rows) : ''
++		]);
++	},
++
++	// Dismiss (or Esc) throws the changes away; Save shows them on the page and stages them
++	handleOpenSettings: function() {
++		var self = this,
++		    draft = Object.assign({}, this.hidden);
++
++		// the boxes this device has, in the order of the layout
++		var boxes = this.layout.filter(function(entry) {
++			return entry.title;
++		}).map(function(entry) {
++			return this.renderSettingsBox(entry, draft);
++		}, this);
++
++		ui.showModal(_('Overview display settings'), [
++			E('style', {}, SETTINGS_CSS),
++			E('div', { 'class': 'ov-settings' }, boxes),
++			// LuCI closes a modal on Esc by clicking the first button of its button row
++			E('div', { 'class': 'button-row' }, [
++				E('button', {
++					'class': 'btn',
++					'click': ui.hideModal
++				}, [ _('Dismiss') ]), ' ',
++				E('button', {
++					'class': 'btn cbi-button-positive important',
++					'click': function() {
++						self.hidden = draft;
++						self.applyVisibility(true);
++						self.saveHidden();
++						ui.hideModal();
++					}
++				}, [ _('Save') ])
++			])
++		], 'ov-modal');
++	},
++
++	/*
++	 * "Settings" goes into the header next to the "Refresh" and "Unsaved Changes"
++	 * indicators, so it has their size. Indicators are ordered by id, and
++	 * "overview-settings" sorts before "poll-status", which puts it on the left.
++	 * Without an indicator area it returns a button to put on top of the page.
++	 */
++	placeSettingsButton: function() {
++		var handler = L.bind(this.handleOpenSettings, this);
++
++		if (!ui.showIndicator('overview-settings', _('Settings'), handler, 'active'))
++			return E('div', { 'class': 'right' }, E('button', { 'class': 'cbi-button', 'click': handler }, [ _('Settings') ]));
++
++		// The theme's success colour, so it stands apart from the blue ones
++		var el = document.querySelector('#indicators span[data-indicator="overview-settings"]');
++
++		if (el) {
++			el.style.backgroundColor = 'var(--success-color-high, #2e8b57)';
++			el.style.color = 'var(--on-success-color, #fff)';
++		}
++
++		return null;
++	},
++
++	render: function(data) {
++		var includes = data[0], rv = E([]), containers = [];
++
++		this.layout = getLayout();
++		this.includes = includes;
++		this.containers = containers;
++		this.hidden = {};
++
++		L.toArray(uci.get(CONFIG, SECTION, 'hide')).forEach(function(name) {
++			this.hidden[name] = true;
++		}, this);
++
++		var fallback = L.hasViewPermission() ? this.placeSettingsButton() : null;
++
++		if (fallback)
++			rv.appendChild(fallback);
+ 
+ 		for (var i = 0; i < includes.length; i++) {
+ 			var title = null;
+@@ -122,27 +366,17 @@ return view.extend({
+ 						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
+ 					});
+ 
+-			includes[i].id = title;
+-			includes[i].hide = localStorage.getItem(includes[i].id) == 'hide';
++			var entry = this.getEntry(includes[i].statusKey);
++
++			if (entry)
++				entry.title = title || '-';
++
++			includes[i].hide = entry ? this.isBoxHidden(entry) : false;
+ 
+ 			var container = E('div');
+ 
+ 			rv.appendChild(E('div', { 'class': 'cbi-section', 'style': 'display: none' }, [
+-				E('div', { 'class': 'cbi-title' },[
+-					E('h3', { 'style': 'display: flex; justify-content: space-between' }, [
+-						title || '-',
+-						E('span', {
+-							'class': includes[i].hide ? 'label notice' : 'label',
+-							'role': 'button',
+-							'style': 'display: flex; align-items: center; justify-content: center; min-width: 4em',
+-							'data-style': includes[i].hide ? 'active' : 'inactive',
+-							'data-indicator': 'poll-status',
+-							'data-clickable': 'true',
+-							'click': ui.createHandlerFn(this, 'handleToggleSection',
+-										    includes[i], container)
+-						}, [ _(includes[i].hide ? 'Show' : 'Hide') ])
+-					]),
+-				]),
++				E('div', { 'class': 'cbi-title' }, E('h3', {}, title || '-')),
+ 				container
+ 			]));
+ 
+diff --git a/modules/luci-mod-status/root/etc/config/luci_overview b/modules/luci-mod-status/root/etc/config/luci_overview
+new file mode 100644
+index 0000000..1538a5b
+--- /dev/null
++++ b/modules/luci-mod-status/root/etc/config/luci_overview
+@@ -0,0 +1 @@
++config overview 'main'
+diff --git a/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
+new file mode 100644
+index 0000000..4eed5e1
+--- /dev/null
++++ b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
+@@ -0,0 +1 @@
++/etc/config/luci_overview
+diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+index 36f2d9c..b4eae50 100644
+--- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
++++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+@@ -2,7 +2,7 @@
+ 	"luci-mod-status-index": {
+ 		"description": "Grant access to main status display",
+ 		"read": {
+-			"uci": [ "device_aliases", "pon" ],
++			"uci": [ "device_aliases", "luci_overview", "pon" ],
+ 			"file": {
+ 				"/etc/board.json": [ "read" ],
+ 				"/proc/cpuinfo": [ "read" ],
+@@ -24,7 +24,7 @@
+ 			}
+ 		},
+ 		"write": {
+-			"uci": [ "dhcp", "device_aliases" ]
++			"uci": [ "dhcp", "device_aliases", "luci_overview" ]
+ 		}
+ 	},
+ 
