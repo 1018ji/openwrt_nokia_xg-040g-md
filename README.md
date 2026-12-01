@@ -1,7 +1,6 @@
 # OpenWrt for XG-040G-MD
 
-Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形式叠在**上游 OpenWrt** 之上，
-由 GitHub Actions 构建并发布。PON 相关部分移植自 [PonWrt](https://github.com/pbs05/ponwrt)。
+Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形式叠在**上游 OpenWrt** 之上，由 GitHub Actions 构建并发布。PON 相关部分移植自 [PonWrt](https://github.com/pbs05/ponwrt)。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -32,9 +31,7 @@ make download -j$(nproc) && make -j$(nproc)
 
 工作流只能手动运行：*Actions → Build Nokia XG-040G-MD → Run workflow*。
 
-- **release**：开启时发布一个 release，标签为 `YYYYMMDD.<短提交号>`（保留最近 5 个），说明里列出
-  自上一个 release 以来的提交；
-  关闭时只构建，镜像在这次运行的 *Artifacts* 里（保留 14 天）。
+- **release**：开启时发布一个 release，标签为 `YYYYMMDD.<短提交号>`（保留最近 5 个），说明里列出自上一个 release 以来的提交；关闭时只构建，镜像在这次运行的 *Artifacts* 里（保留 14 天）。
 - **cache**（默认开启）：分层缓存，所以只有第一次运行慢。
 
   | 层 | 内容 | key 取决于 |
@@ -42,81 +39,46 @@ make download -j$(nproc) && make -j$(nproc)
   | dl | 源码包、Rust 预编译 LLVM | `versions.lock`、packages feed 补丁、`fetch-rust-llvm.sh` |
   | toolchain | 主机工具、gcc/libc | `UPSTREAM_COMMIT` |
 
-  改动 `patches/` 或 `config/` 不会让这两层失效。key 完全匹配不到时，回退到该层最新的旧缓存。
-  固件本身编译出来的东西不缓存（没有 ccache）：内核、软件包和 Rust 每次都重新构建。每一层一生成
-  就立即保存，所以构建失败时 toolchain 仍然保留。
+  改动 `patches/` 或 `config/` 不会让这两层失效。key 完全匹配不到时，回退到该层最新的旧缓存。固件本身编译出来的东西不缓存（没有 ccache）：内核、软件包和 Rust 每次都重新构建。每一层一生成就立即保存，所以构建失败时 toolchain 仍然保留。
 
 只发布 `.itb` 镜像（sysupgrade 和 recovery），每个附带一个 `<名称>.itb.sha256`。
 
 ## 升级基础版本
 
 1. 修改 `versions.lock` 里的提交。
-2. 运行 `scripts/prepare.sh`。如果某个补丁应用失败，在 `./openwrt` 里修好后重新导出：
-   `. versions.lock && git -C openwrt format-patch -N -o patches "$UPSTREAM_COMMIT"..HEAD`
-   （最上面的导入提交由脚本重新生成，导出时不要带上）。
-   feed 补丁由 `scripts/apply-feed-patches.sh` 在 `feeds update` 之后应用并检查。
+2. 运行 `scripts/prepare.sh`。如果某个补丁应用失败，在 `./openwrt` 里修好后重新导出：`. versions.lock && git -C openwrt format-patch -N -o patches "$UPSTREAM_COMMIT"..HEAD`（最上面的导入提交由脚本重新生成，导出时不要带上）。feed 补丁由 `scripts/apply-feed-patches.sh` 在 `feeds update` 之后应用并检查。
 
 ## 与官方 OpenWrt 的差异
 
-- **xPON**：移植自 PonWrt 的内核补丁，加上 `pon_drivers` / `pon_userspace` 两个 feed。
-  `airoha-pond` 依赖 `ip-tiny` 而不是 `ip-full`（它只执行 `ip link set up/down`）。
-- **Rust 工具链**（`airoha-ponctl` 和 `airoha-pond` 需要）使用 Rust CI 的预编译 LLVM，不自己编译
-  LLVM，因为那是最耗时的部分（`feed-patches/packages`）。Rust 的 CI 会删除旧的 LLVM 构建，这也是
-  OpenWrt 关掉它的原因；`scripts/fetch-rust-llvm.sh` 在源码下载完之后立即获取这个文件，文件没了
-  就在几分钟内失败。到那时去掉这个 feed 补丁和这个脚本，改回从源码编译 LLVM。
-- **全锥形 NAT**（Fullcone）来自 [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone)，
-  对每个开启了 masquerade 的区域生效（`defaults.fullcone`、区域的 `fullcone`、可选的 `fullcone_proto`）。
-  它会修改 `nf_nat_core`，请在设备上连同 PPE 卸载一起验证。
-  防火墙页面也有对应的选项（全局开关、按区域开关、协议；含中文），来自 `feed-patches/luci/0005`。
+- **xPON**：移植自 PonWrt 的内核补丁，加上 `pon_drivers` / `pon_userspace` 两个 feed。`airoha-pond` 依赖 `ip-tiny` 而不是 `ip-full`（它只执行 `ip link set up/down`）。
+- **Rust 工具链**（`airoha-ponctl` 和 `airoha-pond` 需要）使用 Rust CI 的预编译 LLVM，不自己编译 LLVM，因为那是最耗时的部分（`feed-patches/packages`）。Rust 的 CI 会删除旧的 LLVM 构建，这也是 OpenWrt 关掉它的原因；`scripts/fetch-rust-llvm.sh` 在源码下载完之后立即获取这个文件，文件没了就在几分钟内失败。到那时去掉这个 feed 补丁和这个脚本，改回从源码编译 LLVM。
+- **全锥形 NAT**（Fullcone）来自 [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone)，对每个开启了 masquerade 的区域生效（`defaults.fullcone`、区域的 `fullcone`、可选的 `fullcone_proto`）。它会修改 `nf_nat_core`，请在设备上连同 PPE 卸载一起验证。防火墙页面也有对应的选项（全局开关、按区域开关、协议；含中文），来自 `feed-patches/luci/0005`。
 - **连接数上限** `nf_conntrack_max=65536`（512 MB 内存下自动大小约为 16k）。
-- **看门狗超时** procd 使用 24 秒（默认 30 秒）。Airoha 看门狗最大只到 28 秒，所以 30 秒会被拒绝
-  （`WDT failed to set timeout 30s`），procd 再回退到驱动的 24 秒；现在直接请求 24 秒。
-- **启动日志清理**：overlayfs 不再自动使用 xino（下层 squashfs 没有 UUID，每次开机都会提示
-  `null uuid detected`，实际行为不变）；`gpio-button-hotplug` 声明为树内模块（不再打
-  `loading out-of-tree module taints kernel`）。
+- **看门狗超时** procd 使用 24 秒（默认 30 秒）。Airoha 看门狗最大只到 28 秒，所以 30 秒会被拒绝（`WDT failed to set timeout 30s`），procd 再回退到驱动的 24 秒；现在直接请求 24 秒。
+- **启动日志清理**：overlayfs 不再自动使用 xino（下层 squashfs 没有 UUID，每次开机都会提示 `null uuid detected`，实际行为不变）；`gpio-button-hotplug` 声明为树内模块（不再打 `loading out-of-tree module taints kernel`）。
+- **首页显示设置**（`feed-patches/luci/0006`）：页头里「刷新」左边有一个绿色的「设置」，点开选择首页显示什么：系统、内存、存储的每一行，端口状态和网络整个面板，DHCPv4 和 DHCPv6 两个列表各自独立。面板的组头勾选框按细项状态显示全选、半选或空。在弹窗里点「保存」后，先暂存为“未保存的配置”，再“保存并应用”才永久生效；点「关闭」或按 Esc 则放弃这次修改。设置保存在 `/etc/config/luci_overview`（刷机升级时保留），只记录被隐藏的项，所以以后新增的行默认显示。
 - **状态页**（`feed-patches/luci`）：
-  - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在
-    `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，
-    DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
-  - 页头里「刷新」左边有一个绿色的「设置」，点开是一个对话框，用来选择页面显示什么：系统、内存、
-    存储的每一行，端口状态和网络整个面板，DHCPv4 和 DHCPv6 两个列表各自独立。面板的组头勾选框按
-    细项状态显示全选、半选或空。设置保存在 `/etc/config/luci_overview`（刷机升级时保留），只记录
-    被隐藏的项。和其他 UCI 修改一样，先暂存（“未保存的配置”），“保存并应用”后才永久生效。
-  - 系统面板：*温度*（`CPU: x °C, PON: y °C`）、带核数的*架构*（`ARMv8 Processor rev 4 x 4`）和
-    *PPE 流表*。读不到的值不显示。
+  - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在 `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
+  - 系统面板：*温度*（`CPU: x °C, PON: y °C`）、带核数的*架构*（`ARMv8 Processor rev 4 x 4`）和 *PPE 流表*。读不到的值不显示。
   - 去掉了“系统 > 插件”和“网络 > 网络诊断”两个菜单。
-- **首次启动默认值**（`99-custom-defaults`，一个脚本；改里面的值就能调整；恢复出厂设置后会再次运行，
-  保留配置的 sysupgrade 不会）：
-  - WAN：PON 口上的 VLAN 10 PPPoE 拨号（`pon0.10`），没有 `wan6`；PPPoE 账号密码到设备上自己填
-    （LuCI → 网络 → 接口 → wan）
+- **首次启动默认值**（`99-custom-defaults`，一个脚本；改里面的值就能调整；恢复出厂设置后会再次运行，保留配置的 sysupgrade 不会）：
+  - WAN：PON 口上的 VLAN 10 PPPoE 拨号（`pon0.10`），没有 `wan6`；PPPoE 账号密码到设备上自己填（LuCI → 网络 → 接口 → wan）
   - LAN `192.168.100.1/24`，IPv6 前缀分配长度 64，不使用 ULA 前缀
   - DHCPv4 地址池起始 100，数量 150（100 到 249），租约 30 分钟
-  - LAN 上关闭 DHCPv6、路由器通告和 NDP 代理（所以在重新开启路由器通告之前，LAN 客户端拿不到
-    IPv6 地址）
-  - 时区 `Asia/Shanghai`，24 小时制，NTP 只用 `ntp.aliyun.com` 和 `ntp1.aliyun.com`（不用运营商
-    通过 DHCP 下发的服务器）
+  - LAN 上关闭 DHCPv6、路由器通告和 NDP 代理（所以在重新开启路由器通告之前，LAN 客户端拿不到 IPv6 地址）
+  - 时区 `Asia/Shanghai`，24 小时制，NTP 只用 `ntp.aliyun.com` 和 `ntp1.aliyun.com`（不用运营商通过 DHCP 下发的服务器）
   - LuCI 使用简体中文和 Bootstrap 主题
   - Dropbear 只监听 LAN
   - 开启流量卸载（含硬件 PPE 卸载），全局开启全锥形 NAT，并对每个开启 masquerade 的区域开启
 
 ## 未包含的内容
 
-- 原厂分区布局的 `nokia_xg-040g-md` 配置（没有 PON 校准单元），以及 PonWrt 的 `md-ubi-usb-sfp`
-  变体（把 USB 3.0 SerDes 用作第 5 个 2.5G 口）。
-- 来自 PonWrt 的：`980-revert-fraglist-gro-by-default`、`999-mt7530-trap-frames-to-conduit`
-  （与 PON 无关）以及去掉 `linux,usable-memory-range`。
-- 来自 openwrt-sonic-fullcone 的：fw3 和 iptables 补丁（它的 LuCI 补丁有使用，见
-  `feed-patches/luci/0005`）。
-- **无线库**（`libiwinfo`、`rpcd-mod-iwinfo`）：这台设备没有无线，所以 luci 的状态页和网络页不再
-  依赖它们。要启用无线时，在 `feed-patches/luci/0003` 里把依赖加回去。
-- **USB 驱动**（usb-core、xhci、usb3、存储、文件系统、端口指示灯）。这个口只供电：
-  `kmod-regulator-userspace-consumer` 保留，因为它让 5 V 电源保持开启；没有它，内核会在开机后不久
-  把没人使用的稳压器关掉。
-- **内核**：符号表（`KALLSYMS`，解压后约 1 MB，所以 oops 回溯里只有原始地址；要调试崩溃时再打开）、
-  `KERNEL_WERROR`、MPTCP、SRv6、io_uring、AIO、swap、core dump、fanotify、cgroups、net/user/time
-  命名空间、mqueue 以及组播路由（没有 IPTV）。`procd-ujail` 保留，它只需要 base、UTS、IPC 和 PID
-  命名空间。
-- **用户空间**：Dropbear 的客户端、agent、远程转发和 FIDO 密钥，以及少数 busybox 小程序
-  （brctl、swap、loop 和 cifs 挂载、netmsg）。
+- 原厂分区布局的 `nokia_xg-040g-md` 配置（没有 PON 校准单元），以及 PonWrt 的 `md-ubi-usb-sfp` 变体（把 USB 3.0 SerDes 用作第 5 个 2.5G 口）。
+- 来自 PonWrt 的：`980-revert-fraglist-gro-by-default`、`999-mt7530-trap-frames-to-conduit`（与 PON 无关）以及去掉 `linux,usable-memory-range`。
+- 来自 openwrt-sonic-fullcone 的：fw3 和 iptables 补丁（它的 LuCI 补丁有使用，见 `feed-patches/luci/0005`）。
+- **无线库**（`libiwinfo`、`rpcd-mod-iwinfo`）：这台设备没有无线，所以 luci 的状态页和网络页不再依赖它们。要启用无线时，在 `feed-patches/luci/0003` 里把依赖加回去。
+- **USB 驱动**（usb-core、xhci、usb3、存储、文件系统、端口指示灯）。这个口只供电：`kmod-regulator-userspace-consumer` 保留，因为它让 5 V 电源保持开启；没有它，内核会在开机后不久把没人使用的稳压器关掉。
+- **内核**：符号表（`KALLSYMS`，解压后约 1 MB，所以 oops 回溯里只有原始地址；要调试崩溃时再打开）、`KERNEL_WERROR`、MPTCP、SRv6、io_uring、AIO、swap、core dump、fanotify、cgroups、net/user/time 命名空间、mqueue 以及组播路由（没有 IPTV）。`procd-ujail` 保留，它只需要 base、UTS、IPC 和 PID 命名空间。
+- **用户空间**：Dropbear 的客户端、agent、远程转发和 FIDO 密钥，以及少数 busybox 小程序（brctl、swap、loop 和 cifs 挂载、netmsg）。
 
 刷机有变砖的风险，请先备份原厂闪存。
