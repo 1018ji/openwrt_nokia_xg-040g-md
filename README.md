@@ -12,6 +12,7 @@ Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形
 | `scripts/prepare.sh` | 按固定版本组装 `./openwrt`：上游、补丁、fullcone 文件、feeds 列表 |
 | `scripts/apply-feed-patches.sh` | 把每个 `feed-patches/<feed>` 应用到 `<feeds-dir>/<feed>`，可重复运行 |
 | `scripts/fetch-rust-llvm.sh` | 在工作流最开始下载 Rust 的预编译 LLVM，文件没了就在这里立即失败 |
+| `scripts/release-notes.sh` | 生成 release 说明：列出自上一个 release 以来的提交，并附完整对比链接 |
 | `.github/workflows/build.yml` | 手动构建，可选发布 |
 
 ## 本地构建（Linux）
@@ -31,7 +32,8 @@ make download -j$(nproc) && make -j$(nproc)
 
 工作流只能手动运行：*Actions → Build Nokia XG-040G-MD → Run workflow*。
 
-- **release**：开启时发布一个 release，标签为 `YYYYMMDD.<短提交号>`（保留最近 5 个）；
+- **release**：开启时发布一个 release，标签为 `YYYYMMDD.<短提交号>`（保留最近 5 个），说明里列出
+  自上一个 release 以来的提交；
   关闭时只构建，镜像在这次运行的 *Artifacts* 里（保留 14 天）。
 - **cache**（默认开启）：分层缓存，所以只有第一次运行慢。
 

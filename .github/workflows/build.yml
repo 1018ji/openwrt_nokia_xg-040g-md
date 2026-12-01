@@ -176,6 +176,8 @@ jobs:
       KEEP: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the whole history and the tags: the notes list what changed since the last release
 
       - uses: actions/download-artifact@v4
         with:
@@ -184,12 +186,11 @@ jobs:
 
       - name: Create GitHub release
         run: |
-          . ./versions.lock
-          notes="Nokia XG-040G-MD (UBI) with xPON support, built from OpenWrt ${UPSTREAM_COMMIT} + patches/ + openwrt-sonic-fullcone ${SONIC_FULLCONE_COMMIT:0:7}. Flashing may brick the device; back up the original flash first."
+          scripts/release-notes.sh | tee notes.md
           # re-running the same commit on the same day replaces its release
           gh release delete "$VERSION" --cleanup-tag -y 2>/dev/null || true
           gh release create "$VERSION" release/* \
-            --target "$GITHUB_SHA" --title "XG-040G-MD $VERSION" --notes "$notes"
+            --target "$GITHUB_SHA" --title "XG-040G-MD $VERSION" --notes-file notes.md
 
       - name: Keep only the latest ${{ env.KEEP }} releases
         run: |
