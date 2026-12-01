@@ -1,0 +1,27 @@
+From da4a15e900fb8317d6c36236f6bc1a7bf9a5b43c Mon Sep 17 00:00:00 2001
+From: 1018ji <hyy126126@126.com>
+Date: Tue, 1 Dec 2026 10:02:00 +0800
+Subject: [PATCH] gpio-button-hotplug: declare the module as in-tree
+
+The module lives in OpenWrt's package tree and is built with M=, so the kernel
+treats it as out-of-tree: it taints itself ("loading out-of-tree module taints
+kernel") on every boot. The module is OpenWrt's own code and is built together
+with the kernel here, so say so with MODULE_INFO(intree).
+---
+ package/kernel/gpio-button-hotplug/src/gpio-button-hotplug.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/package/kernel/gpio-button-hotplug/src/gpio-button-hotplug.c b/package/kernel/gpio-button-hotplug/src/gpio-button-hotplug.c
+index e519bf8..405c434 100644
+--- a/package/kernel/gpio-button-hotplug/src/gpio-button-hotplug.c
++++ b/package/kernel/gpio-button-hotplug/src/gpio-button-hotplug.c
+@@ -728,4 +728,6 @@ MODULE_AUTHOR("Gabor Juhos <juhosg@openwrt.org>");
+ MODULE_AUTHOR("Felix Fietkau <nbd@nbd.name>");
+ MODULE_DESCRIPTION("Polled GPIO Buttons hotplug driver");
+ MODULE_LICENSE("GPL v2");
++/* Built from OpenWrt itself: do not taint the kernel as having an out-of-tree module */
++MODULE_INFO(intree, "Y");
+ MODULE_ALIAS("platform:" DRV_NAME);
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,35 @@
+From c1f4c75bf383a840cb494b8f2fc63a2a90b9088d Mon Sep 17 00:00:00 2001
+From: 1018ji <hyy126126@126.com>
+Date: Tue, 1 Dec 2026 09:47:41 +0800
+Subject: [PATCH] procd: use a 24 s watchdog timeout
+
+The Airoha watchdog counts 32 bits at half the 300 MHz bus clock, so its
+largest timeout is 28 s. procd asks for 30 s by default, which the kernel
+rejects (WDT failed to set timeout 30s: Invalid argument); procd then falls
+back to the driver default, 24 s. Ask for 24 s directly: same behaviour, no
+error in the log.
+---
+ .../procd/patches/100-watchdog-timeout-24s.patch      | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+ create mode 100644 package/system/procd/patches/100-watchdog-timeout-24s.patch
+
+diff --git a/package/system/procd/patches/100-watchdog-timeout-24s.patch b/package/system/procd/patches/100-watchdog-timeout-24s.patch
+new file mode 100644
+index 0000000..206316d
+--- /dev/null
++++ b/package/system/procd/patches/100-watchdog-timeout-24s.patch
+@@ -0,0 +1,11 @@
++--- a/watchdog.c
+++++ b/watchdog.c
++@@ -30,7 +30,7 @@
++ 
++ static struct uloop_timeout wdt_timeout;
++ static int wdt_fd = -1;
++-static int wdt_drv_timeout = 30;
+++static int wdt_drv_timeout = 24;
++ static int wdt_frequency = 5;
++ static bool wdt_magicclose = false;
++ 
+-- 
+2.54.0 (Apple Git-157)
+

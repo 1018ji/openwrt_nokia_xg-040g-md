@@ -1,0 +1,27 @@
+From 0b426fe538cd62805f6094c6596e84649ee19578 Mon Sep 17 00:00:00 2001
+From: 1018ji <hyy126126@126.com>
+Date: Tue, 1 Dec 2026 09:56:48 +0800
+Subject: [PATCH] airoha: an7581: overlayfs: no automatic xino
+
+The root filesystem's lower layer is squashfs, which has no UUID, so overlayfs
+always falls back to xino=off and says so on every boot ("null uuid detected
+in lower fs '/'"). Default xino to off instead: same behaviour, no warning.
+---
+ target/linux/airoha/an7581/config-6.18 | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/target/linux/airoha/an7581/config-6.18 b/target/linux/airoha/an7581/config-6.18
+index 320738b90f..586ce5aaf8 100644
+--- a/target/linux/airoha/an7581/config-6.18
++++ b/target/linux/airoha/an7581/config-6.18
+@@ -260,6 +260,7 @@ CONFIG_OF_GPIO=y
+ CONFIG_OF_IRQ=y
+ CONFIG_OF_KOBJ=y
+ CONFIG_OF_MDIO=y
++# CONFIG_OVERLAY_FS_XINO_AUTO is not set
+ CONFIG_PAGE_BLOCK_MAX_ORDER=10
+ CONFIG_PAGE_POOL=y
+ CONFIG_PAGE_SIZE_LESS_THAN_256KB=y
+-- 
+2.54.0 (Apple Git-157)
+
