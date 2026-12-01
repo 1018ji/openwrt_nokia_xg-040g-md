@@ -5,7 +5,7 @@ Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形
 | 路径 | 说明 |
 | --- | --- |
 | `versions.lock` | **所有**固定的外部提交（OpenWrt、fullcone、feeds），升级时只改这个文件 |
-| `patches/` | 打到 OpenWrt 上的 `git am` 补丁系列：xPON 内核补丁、设备（DTS + 板级）、libnftnl 编译修复、连接数上限、procd 看门狗超时、启动日志清理（overlayfs xino、gpio-button-hotplug 内核污染提示），最后是首次启动默认值 |
+| `patches/` | 打到 OpenWrt 上的 `git am` 补丁系列：xPON 内核补丁、设备（DTS + 板级）、libnftnl 编译修复、连接数上限、procd 看门狗超时、启动日志清理（overlayfs xino、gpio-button-hotplug 内核污染提示）、去掉 airoha_fan 脚本，最后是首次启动默认值 |
 | `feed-patches/<feed>/` | 打到各 feed 上的补丁，在 `feeds update` 之后应用：luci（状态页及其显示设置、去掉 iwinfo、精简菜单、防火墙页的 fullcone 选项）、packages（Rust 使用预编译 LLVM）、pon_userspace（ip-tiny） |
 | `config/xg-040g-md.config` | `make defconfig` 的种子配置，按主题分组 |
 | `scripts/prepare.sh` | 按固定版本组装 `./openwrt`：上游、补丁、fullcone 文件、feeds 列表 |
@@ -79,6 +79,7 @@ make download -j$(nproc) && make -j$(nproc)
 - **无线相关依赖**（`libiwinfo`、`rpcd-mod-iwinfo`，以及只用于生成 Wi-Fi 二维码的 `luci-lib-uqr`）：这台设备没有无线，所以 luci 的状态页和网络页不再依赖它们。要启用无线时，在 `feed-patches/luci/0003` 里把依赖加回去。
 - **USB 驱动**（usb-core、xhci、usb3、存储、文件系统、端口指示灯）。这个口只供电：`kmod-regulator-userspace-consumer` 保留，因为它让 5 V 电源保持开启；没有它，内核会在开机后不久把没人使用的稳压器关掉。
 - **内核**：符号表（`KALLSYMS`，解压后约 1 MB，所以 oops 回溯里只有原始地址；要调试崩溃时再打开）、`KERNEL_WERROR`、MPTCP、SRv6、io_uring、AIO、swap、core dump、fanotify、cgroups、net/user/time 命名空间、mqueue 以及组播路由（没有 IPTV）。`procd-ujail` 保留，它只需要 base、UTS、IPC 和 PID 命名空间。
+- **`airoha_fan` 开机脚本**：它只设置 Gemtek W1700K / XR1710G 上 nct7802 风扇控制器的转速曲线，这台设备没有风扇，脚本什么也不做（`patches/0010`）。
 - **用户空间**：Dropbear 的客户端、agent、远程转发和 FIDO 密钥，以及少数 busybox 小程序（brctl、swap、loop 和 cifs 挂载、netmsg）。
 
 刷机有变砖的风险，请先备份原厂闪存。

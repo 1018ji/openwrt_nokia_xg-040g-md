@@ -1,0 +1,71 @@
+From 75fc26eef96cba65f7b6c0975465a0ff9781656b Mon Sep 17 00:00:00 2001
+From: 1018ji <hyy126126@126.com>
+Date: Tue, 1 Dec 2026 12:17:46 +0800
+Subject: [PATCH] airoha: an7581: drop the airoha_fan init script
+
+It only sets the fan curve of the nct7802 fan controller of the Gemtek
+W1700K and XR1710G; its case matches no other board, so on the XG-040G-MD
+it does nothing but add a file and an rc.d link to the image.
+---
+ .../an7581/base-files/etc/init.d/airoha_fan   | 49 -------------------
+ 1 file changed, 49 deletions(-)
+ delete mode 100755 target/linux/airoha/an7581/base-files/etc/init.d/airoha_fan
+
+diff --git a/target/linux/airoha/an7581/base-files/etc/init.d/airoha_fan b/target/linux/airoha/an7581/base-files/etc/init.d/airoha_fan
+deleted file mode 100755
+index 9f32739..0000000
+--- a/target/linux/airoha/an7581/base-files/etc/init.d/airoha_fan
++++ /dev/null
+@@ -1,49 +0,0 @@
+-#!/bin/sh /etc/rc.common
+-#
+-# Copyright (C) 2025 openwrt.org
+-#
+-
+-START=99
+-
+-. "$IPKG_INSTROOT/lib/functions.sh"
+-
+-find_nct7802()
+-{
+-	for hwmon in /sys/class/hwmon/hwmon*; do
+-		if [ -f "$hwmon/name" ] && [ "$(cat "$hwmon/name" 2>/dev/null)" = "nct7802" ]; then
+-			echo "$hwmon"
+-			return
+-		fi
+-	done
+-	echo "/sys/class/hwmon/hwmon5" # fallback
+-}
+-
+-boot()
+-{
+-	case $(board_name) in
+-	gemtek,w1700k-ubi|\
+-	gemtek,xr1710g-ubi)
+-		hwmon=$(find_nct7802)
+-
+-		# Temporarily disable automatic fan control to configure curve
+-		echo 1 > $hwmon/pwm1_enable
+-
+-		# Match trigger points from vendor firmware
+-		echo 40000 > $hwmon/pwm1_auto_point1_temp
+-		echo 50000 > $hwmon/pwm1_auto_point2_temp
+-		echo 60000 > $hwmon/pwm1_auto_point3_temp
+-		echo 70000 > $hwmon/pwm1_auto_point4_temp
+-		echo 80000 > $hwmon/pwm1_auto_point5_temp
+-
+-		# Match fan speed from vendor firmware
+-		echo 54  > $hwmon/pwm1_auto_point1_pwm
+-		echo 69  > $hwmon/pwm1_auto_point2_pwm
+-		echo 95  > $hwmon/pwm1_auto_point3_pwm
+-		echo 199 > $hwmon/pwm1_auto_point4_pwm
+-
+-		# Re-enable automatic fan control
+-		echo 2 > $hwmon/pwm1_enable
+-		;;
+-	esac
+-}
+-
+-- 
+2.54.0 (Apple Git-157)
+
