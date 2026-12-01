@@ -35,7 +35,8 @@ total="$(git rev-list --count --no-merges "$range")"
 if [ "$total" -eq 0 ]; then
 	echo "- 没有新的提交（只是重新构建）"
 else
-	git log --no-merges -n "$max" --format='- %s (`%h`)' "$range"
+	# each commit links to its page on GitHub
+	git log --no-merges -n "$max" --format="- %s ([\`%h\`](https://github.com/${GITHUB_REPOSITORY}/commit/%H))" "$range"
 	[ "$total" -gt "$max" ] && echo "- … 另有 $((total - max)) 个提交"
 fi
 
