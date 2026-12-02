@@ -1,7 +1,7 @@
 LuCI status page: "Build Version" row under the PPE flow table.
 
 Shows DISTRIB_BUILD of /etc/openwrt_release (patches/0011, filled in by the
-firmware build), e.g. "20261201.8ee917f". The row is left out when the file has
+firmware build), e.g. "r24-20261202-26763f9". The row is left out when the file has
 no such value, e.g. in a build made without the workflow. The file is read
 directly because `ubus call system board` does not report the field; the rpcd
 ACL gets read access to it.

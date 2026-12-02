@@ -46,12 +46,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compute version (YYYYMMDD.commit) and cache keys
+      - name: Compute version (r<run number>-<commit date>-<commit>) and cache keys
         id: ver
         run: |
           . ./versions.lock
           {
-            echo "version=$(date -u +%Y%m%d).${GITHUB_SHA::7}"
+            # run number of the Actions list (#23 ...), date of the commit in Beijing time
+            echo "version=r${GITHUB_RUN_NUMBER}-$(TZ=Asia/Shanghai git log -1 --date=format-local:%Y%m%d --format=%cd)-${GITHUB_SHA::7}"
             echo "k_dl=dl-$(cat versions.lock feed-patches/packages/*.patch scripts/fetch-rust-llvm.sh | sha256sum | cut -c1-16)"
             echo "k_toolchain=toolchain-${UPSTREAM_COMMIT:0:12}"
           } >> "$GITHUB_OUTPUT"
@@ -199,10 +200,10 @@ jobs:
       - name: Create GitHub release
         run: |
           scripts/release-notes.sh | tee notes.md
-          # re-running the same commit on the same day replaces its release
+          # re-running the same run ("Re-run jobs") keeps its run number and replaces its release
           gh release delete "$VERSION" --cleanup-tag -y 2>/dev/null || true
           gh release create "$VERSION" release/* \
-            --target "$GITHUB_SHA" --title "XG-040G-MD $VERSION" --notes-file notes.md
+            --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
 
       - name: Keep only the latest ${{ env.KEEP }} releases
         run: |

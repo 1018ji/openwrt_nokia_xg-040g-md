@@ -31,7 +31,7 @@ make download -j$(nproc) && make -j$(nproc)
 
 工作流只能手动运行：*Actions → Build Nokia XG-040G-MD → Run workflow*。
 
-- **release**：开启时发布一个 release，标签为 `YYYYMMDD.<短提交号>`（保留最近 5 个），说明里列出自上一个 release 以来的提交；关闭时只构建，镜像在这次运行的 *Artifacts* 里（保留 14 天）。
+- **release**：开启时发布一个 release，标签为 `r<运行序号>-<提交日期>-<短提交号>`（如 `r24-20261202-26763f9`，运行序号就是 Actions 列表里的 `#24`，提交日期按北京时间）（保留最近 5 个），说明里列出自上一个 release 以来的提交；关闭时只构建，镜像在这次运行的 *Artifacts* 里（保留 14 天）。
 - **cache**（默认开启）：分层缓存，所以只有第一次运行慢。
 
   | 层 | 内容 | key 取决于 |
@@ -60,7 +60,7 @@ make download -j$(nproc) && make -j$(nproc)
 - **状态页**（`feed-patches/luci`）：
   - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在 `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
   - 系统面板：*CPU 使用率*（`feed-patches/luci/0002`，读 `/proc/stat` 两次采样，在「平均负载」上面；读不到显示 `?`，设置里可以隐藏）、*温度*（`CPU: x °C, PON: y °C`）、带核数的*架构*（`ARMv8 Processor rev 4 x 4`）和 *PPE 流表*。读不到的值不显示。
-  - 系统面板的*编译版本*（`20261201.8ee917f`，与 release 标签一致），排在 *PPE 流表* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
+  - 系统面板的*编译版本*（`r24-20261202-26763f9`，与 release 标签一致），排在 *PPE 流表* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
   - DHCPv4 租约表去掉了 DUID 和 IAID 两列（`feed-patches/luci/0008`）；DHCPv6 租约表保持不变。“预留 IP”按租约数据匹配，不受影响。
   - 去掉了“系统 > 插件”和“网络 > 网络诊断”两个菜单。
 - **首次启动默认值**（`99-custom-defaults`，一个脚本；改里面的值就能调整；恢复出厂设置后会再次运行，保留配置的 sysupgrade 不会）：
