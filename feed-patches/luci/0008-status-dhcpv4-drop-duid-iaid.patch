@@ -6,7 +6,7 @@ list keeps its DUID and IAID columns. Static leases are matched on the lease
 data and not on what is displayed, so Reserve IP is unaffected.
 
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-index 5aba365..16121ce 100644
+index d426435..a6d585b 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 @@ -115,8 +115,6 @@ return baseclass.extend({

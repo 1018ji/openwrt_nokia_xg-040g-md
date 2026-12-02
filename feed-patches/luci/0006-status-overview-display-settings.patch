@@ -8,8 +8,11 @@ everything under it is shown, empty when nothing is, and half ticked otherwise;
 clicking it switches the whole box.
  - System, Memory and Storage: every row on its own (Storage also has one switch for
    the other mounts, e.g. tmpfs (/tmp/.ujail)).
- - Ports and Network: the box as a whole.
- - DHCP Leases: the DHCPv4 and the DHCPv6 list each on its own.
+ - Ports: the box as a whole.
+ - Network: "Network Information" (the IPv4 / IPv6 upstream cards) and "Active
+   Connections" each on their own.
+ - DHCP Leases: four switches in page order, "DHCPv4 heading", "DHCPv4 table",
+   "DHCPv6 heading" and "DHCPv6 table".
 A box with every row switched off disappears, and is no longer polled.
 
 The dialog is a native modal: Dismiss (or Esc) throws the changes away, Save
@@ -25,10 +28,37 @@ The per-box Hide buttons are gone. Without write permission the page is shown
 as configured and has no Settings button.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 216b037..ea1725f 100644
+index fd4d7c6..5e6ec77 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -16881,3 +16881,15 @@ msgstr "温度"
+@@ -1017,6 +1017,26 @@ msgstr "活动"
+ msgid "Active Connections"
+ msgstr "活动连接"
+ 
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Network Information"
++msgstr "网络信息"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv4 heading"
++msgstr "DHCPv4 标题"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv4 table"
++msgstr "DHCPv4 表格"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv6 heading"
++msgstr "DHCPv6 标题"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv6 table"
++msgstr "DHCPv6 表格"
++
+ #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dhcp.js:52
+ #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js:237
+ msgid "Active DHCPv4 Leases"
+@@ -16885,3 +16905,15 @@ msgstr "温度"
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
  msgid "PPE flow table"
  msgstr "PPE 流表"
@@ -57,15 +87,15 @@ index eea3c35..efffec6 100644
  
  include ../../luci.mk
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-index 80587bf..3113c1f 100644
+index ad40883..93a6606 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-@@ -149,22 +149,29 @@ return baseclass.extend({
+@@ -203,22 +203,29 @@ return baseclass.extend({
  			) : null
  		];
  
 +		// Row ids, in the order of `fields`; the overview settings use them to hide rows
-+		var ids = [ 'hostname', 'model', 'arch', 'platform', 'firmware', 'kernel', 'time', 'uptime', 'load' ];
++		var ids = [ 'hostname', 'model', 'arch', 'platform', 'firmware', 'kernel', 'time', 'uptime', 'cpuusage', 'load' ];
 +
  		var temperature = [ [ 'CPU', temps[0] ], [ 'PON', temps[1] ] ].filter(function(item) {
  			return typeof(item[1]) == 'number';
@@ -151,36 +181,55 @@ index 60661f6..7768b13 100644
  				E('td', { 'class': 'td left', 'width': '33%' }, [ key ]),
  				E('td', { 'class': 'td left' }, [
  					(fields[key].used != null) ? progressbar(fields[key].used, fields[key].size, true) : '?'
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
+index 9bff395..a12ef4c 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
+@@ -94,7 +94,8 @@ return baseclass.extend({
+ 			{ label: _('Active Connections'), value: ct_max ? ct_count : null }
+ 		];
+ 
+-		const ctstatus = E('table', { 'class': 'table' });
++		// data-row: the overview settings hide the cards and the counter on their own
++		const ctstatus = E('table', { 'class': 'table', 'data-row': 'connections' });
+ 
+ 		for (const { label, value } of fields) {
+ 			ctstatus.appendChild(E('tr', { 'class': 'tr' }, [
+@@ -105,7 +106,7 @@ return baseclass.extend({
+ 			]));
+ 		}
+ 
+-		const netstatus = E('div', { 'class': 'network-status-table' });
++		const netstatus = E('div', { 'class': 'network-status-table', 'data-row': 'info' });
+ 
+ 		for (const wan_net of wan_nets)
+ 			netstatus.appendChild(renderbox(wan_net, false));
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-index e067859..5aba365 100644
+index e067859..d426435 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-@@ -235,11 +235,16 @@ return baseclass.extend({
+@@ -235,10 +235,14 @@ return baseclass.extend({
  			return columns;
  		}, this)), E('em', _('No active leases found')));
  
-+		// data-row: the overview settings hide each list on its own
++		// data-row: the overview settings hide each heading and each table on their own
++		table.setAttribute('data-row', 'dhcp4table');
++		table6.setAttribute('data-row', 'dhcp6table');
++
  		return E([
 -			E('h3', _('Active DHCPv4 Leases')),
--			table,
++			E('h3', { 'data-row': 'dhcp4title' }, _('Active DHCPv4 Leases')),
+ 			table,
 -			E('h3', _('Active DHCPv6 Leases')),
--			table6
-+			E('div', { 'data-row': 'dhcp4' }, [
-+				E('h3', _('Active DHCPv4 Leases')),
-+				table
-+			]),
-+			E('div', { 'data-row': 'dhcp6' }, [
-+				E('h3', _('Active DHCPv6 Leases')),
-+				table6
-+			])
++			E('h3', { 'data-row': 'dhcp6title' }, _('Active DHCPv6 Leases')),
+ 			table6
  		]);
  	},
- 
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-index e9379ef..a3e4917 100644
+index e9379ef..3dc7d81 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-@@ -4,34 +4,100 @@
+@@ -4,34 +4,106 @@
  'require poll';
  'require fs';
  'require network';
@@ -222,6 +271,7 @@ index e9379ef..a3e4917 100644
 +			{ id: 'kernel',      label: _('Kernel Version') },
 +			{ id: 'time',        label: _('Local Time') },
 +			{ id: 'uptime',      label: _('Uptime') },
++			{ id: 'cpuusage',    label: _('CPU usage') },
 +			{ id: 'load',        label: _('Load Average') },
 +			{ id: 'temperature', label: _('Temperature') },
 +			{ id: 'ppe',         label: _('PPE flow table') }
@@ -238,10 +288,15 @@ index e9379ef..a3e4917 100644
 +			{ id: 'mounts', label: _('Other mounts') }
 +		] },
 +		{ key: 'ports' },
-+		{ key: 'network' },
++		{ key: 'network', rows: [
++			{ id: 'info',        label: _('Network Information') },
++			{ id: 'connections', label: _('Active Connections') }
++		] },
 +		{ key: 'dhcp', rows: [
-+			{ id: 'dhcp4', label: _('Active DHCPv4 Leases') },
-+			{ id: 'dhcp6', label: _('Active DHCPv6 Leases') }
++			{ id: 'dhcp4title', label: _('DHCPv4 heading') },
++			{ id: 'dhcp4table', label: _('DHCPv4 table') },
++			{ id: 'dhcp6title', label: _('DHCPv6 heading') },
++			{ id: 'dhcp6table', label: _('DHCPv6 table') }
 +		] }
 +	];
 +}
@@ -301,7 +356,7 @@ index e9379ef..a3e4917 100644
  	invokeIncludesLoad: function(includes, first_load) {
  		var tasks = [], has_load = false;
  
-@@ -59,7 +125,7 @@ return view.extend({
+@@ -59,7 +131,7 @@ return view.extend({
  	poll_status: function(includes, containers, first_load) {
  		return network.flushCache().then(L.bind(
  			this.invokeIncludesLoad, this, includes, first_load
@@ -310,7 +365,7 @@ index e9379ef..a3e4917 100644
  			for (var i = 0; i < includes.length; i++) {
  				var content = null;
  
-@@ -80,36 +146,221 @@ return view.extend({
+@@ -80,36 +152,221 @@ return view.extend({
  				}
  
  				if (content != null) {
@@ -546,7 +601,7 @@ index e9379ef..a3e4917 100644
  
  		for (var i = 0; i < includes.length; i++) {
  			var title = null;
-@@ -122,27 +373,17 @@ return view.extend({
+@@ -122,27 +379,17 @@ return view.extend({
  						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
  					});
  
@@ -596,7 +651,7 @@ index 0000000..d0d5454
 @@ -0,0 +1 @@
 +/etc/config/overview
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 36f2d9c..dc3ba14 100644
+index 316d773..1b2bd00 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -2,7 +2,7 @@
@@ -608,7 +663,7 @@ index 36f2d9c..dc3ba14 100644
  			"file": {
  				"/etc/board.json": [ "read" ],
  				"/proc/cpuinfo": [ "read" ],
-@@ -24,7 +24,7 @@
+@@ -25,7 +25,7 @@
  			}
  		},
  		"write": {
