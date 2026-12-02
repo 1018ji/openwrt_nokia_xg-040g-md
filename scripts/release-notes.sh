@@ -39,5 +39,22 @@ if [ -n "$prev" ] && [ "$total" -gt 0 ]; then
 	echo "完整对比：https://github.com/${GITHUB_REPOSITORY}/compare/${prev:0:7}...${GITHUB_SHA:0:7}"
 fi
 
+# What this firmware is built from: every pin of versions.lock, with its branch and a link to the commit
+# shellcheck source=../versions.lock
+. ./versions.lock
+echo
+echo "| 组件 | 分支 | Commit |"
+echo "| --- | --- | --- |"
+row() { echo "| [$1](https://github.com/$2) | $3 | [\`${4:0:7}\`](https://github.com/$2/commit/$4) |"; }
+row "OpenWrt"                    openwrt/openwrt                    main   "$UPSTREAM_COMMIT"
+row "feed: packages"             openwrt/packages                   master "$PACKAGES_FEED_COMMIT"
+row "feed: luci"                 openwrt/luci                       master "$LUCI_FEED_COMMIT"
+row "feed: routing"              openwrt/routing                    master "$ROUTING_FEED_COMMIT"
+row "feed: telephony"            openwrt/telephony                  master "$TELEPHONY_FEED_COMMIT"
+row "feed: video"                openwrt/video                      master "$VIDEO_FEED_COMMIT"
+row "openwrt-pon-drivers"        pbs05/openwrt-pon-drivers          main   "$PON_DRIVERS_COMMIT"
+row "openwrt-pon-userspace"      pbs05/openwrt-pon-userspace        main   "$PON_USERSPACE_COMMIT"
+row "openwrt-sonic-fullcone"     mufeng05/openwrt-sonic-fullcone    master "$SONIC_FULLCONE_COMMIT"
+
 echo
 echo "刷机有变砖的风险，请先备份原厂闪存。"
