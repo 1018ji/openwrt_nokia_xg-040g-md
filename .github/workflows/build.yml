@@ -163,9 +163,12 @@ jobs:
       - name: Collect images (each .itb with its own .sha256)
         run: |
           mkdir release
-          cp -v openwrt/bin/targets/airoha/an7581/*nokia_xg-040g-md-ubi*.itb release/
+          # short names with the build version: xg-040g-md-<version>-sysupgrade.itb / -recovery.itb
+          for kind in sysupgrade recovery; do
+            src=$(ls openwrt/bin/targets/airoha/an7581/*nokia_xg-040g-md-ubi*-"$kind".itb)   # fail if it was not produced
+            cp -v "$src" "release/xg-040g-md-${{ steps.ver.outputs.version }}-$kind.itb"
+          done
           cd release
-          ls ./*sysupgrade.itb   # fail if the firmware was not produced
           for f in *.itb; do sha256sum "$f" > "$f.sha256"; done
 
       - uses: actions/upload-artifact@v4

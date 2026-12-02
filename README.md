@@ -41,7 +41,7 @@ make download -j$(nproc) && make -j$(nproc)
 
   改动 `patches/` 或 `config/` 不会让这两层失效。key 完全匹配不到时，回退到该层最新的旧缓存。固件本身编译出来的东西不缓存（没有 ccache）：内核、软件包和 Rust 每次都重新构建。每一层一生成就立即保存，所以构建失败时 toolchain 仍然保留。
 
-只发布 `.itb` 镜像（sysupgrade 和 recovery），每个附带一个 `<名称>.itb.sha256`。
+只发布 `.itb` 镜像（sysupgrade 和 recovery），命名为 `xg-040g-md-<version>-sysupgrade.itb` 和 `xg-040g-md-<version>-recovery.itb`，每个附带一个 `<名称>.itb.sha256`。
 
 ## 升级基础版本
 
