@@ -2,7 +2,7 @@
 # to check/bump; scripts/prepare.sh and the workflow read nothing else.
 
 # Upstream OpenWrt that patches/ is applied on
-UPSTREAM_COMMIT=899e928421cf1f6c729db32fc10816720cc98f16
+UPSTREAM_COMMIT=8f4c921a7a322563a63dc4b140a2159aadff5bab
 
 # Third-party patch sets / packages / feeds, fetched at exactly these commits
 SONIC_FULLCONE_COMMIT=f87ac2a95b77270af9180a16590cc548617336a1   # mufeng05/openwrt-sonic-fullcone (2026-11-03)
@@ -10,8 +10,8 @@ PON_DRIVERS_COMMIT=47ad31349807099cf84c8ca9fb1a3f10120ef9ee      # pbs05/openwrt
 PON_USERSPACE_COMMIT=a903fcc80f4b89f9b9e59a02d3ba1fc5550819a5    # pbs05/openwrt-pon-userspace
 
 # Package feeds (GitHub mirrors of the openwrt.org repos)
-PACKAGES_FEED_COMMIT=239b088ac2d7364cca03d741c81aa4adf3d0d82a    # openwrt/packages
-LUCI_FEED_COMMIT=688b22fbc420365fe9d24d87db1767d83b49a257        # openwrt/luci
+PACKAGES_FEED_COMMIT=0173baa15f9e3c38170590dd6a6ce15d25da8926    # openwrt/packages
+LUCI_FEED_COMMIT=a04e0786ce180ac13465015ab6e5a58b416bf4d3        # openwrt/luci
 ROUTING_FEED_COMMIT=ea8633da9c461a9bdc62a0323439d31180762e03     # openwrt/routing
 TELEPHONY_FEED_COMMIT=06feffc2c154993f555b43756ef7db6dd7e58225   # openwrt/telephony
 VIDEO_FEED_COMMIT=cad79c97f6aa54949a9a5846a8fb69924bc034e8       # openwrt/video

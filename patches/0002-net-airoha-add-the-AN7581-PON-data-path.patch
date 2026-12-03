@@ -1,4 +1,4 @@
-From b6e7e770bfe9b2319a961eaf9f0df1a1525b6b6c Mon Sep 17 00:00:00 2001
+From bb0efef2b33b6eb3a7055ada69d8e80f61042c31 Mon Sep 17 00:00:00 2001
 From: "yangyang.hou" <yangyang.hou@happyelements.com>
 Date: Sun, 29 Nov 2026 23:01:31 +0800
 Subject: [PATCH] net: airoha: add the AN7581 PON data path
@@ -7,44 +7,18 @@ PON data and control paths in airoha_eth, the PON PPE offload metadata and
 the PHY disconnect after QDMA teardown that the PON path relies on.
 Ported from PonWrt onto the pinned OpenWrt airoha driver stack.
 ---
- ...a-disconnect-PHY-after-QDMA-teardown.patch |   18 +
- ...dd-AN7581-PON-data-and-control-paths.patch | 1140 +++++++++++++++++
+ ...dd-AN7581-PON-data-and-control-paths.patch | 1133 +++++++++++++++++
  ...-airoha-add-PON-PPE-offload-metadata.patch |  412 ++++++
- 3 files changed, 1570 insertions(+)
- create mode 100644 target/linux/airoha/patches-6.18/310-11-net-airoha-disconnect-PHY-after-QDMA-teardown.patch
+ 2 files changed, 1545 insertions(+)
  create mode 100644 target/linux/airoha/patches-6.18/922-net-airoha-add-AN7581-PON-data-and-control-paths.patch
  create mode 100644 target/linux/airoha/patches-6.18/925-net-airoha-add-PON-PPE-offload-metadata.patch
 
-diff --git a/target/linux/airoha/patches-6.18/310-11-net-airoha-disconnect-PHY-after-QDMA-teardown.patch b/target/linux/airoha/patches-6.18/310-11-net-airoha-disconnect-PHY-after-QDMA-teardown.patch
-new file mode 100644
-index 0000000000..6be4b2e79a
---- /dev/null
-+++ b/target/linux/airoha/patches-6.18/310-11-net-airoha-disconnect-PHY-after-QDMA-teardown.patch
-@@ -0,0 +1,18 @@
-+From: pbs05 <27010143+pbs05@users.noreply.github.com>
-+Date: Mon, 7 Sep 2026 14:30:00 +0800
-+Subject: [PATCH] net: airoha: disconnect PHY after shared QDMA teardown
-+
-+Disconnect the PHY at the end of airoha_dev_stop(), after the GDM port
-+forwarding and LRO state have been torn down.
-+
-+--- a/drivers/net/ethernet/airoha/airoha_eth.c
-++++ b/drivers/net/ethernet/airoha/airoha_eth.c
-+@@ -2264,6 +2264,8 @@ static int airoha_dev_stop(struct net_device *netdev)
-+ 	if (netdev->features & NETIF_F_LRO)
-+ 		airoha_dev_lro_disable(dev);
-+ 
-++	phylink_disconnect_phy(dev->phylink);
-++
-+ 	return 0;
-+ }
-+ 
 diff --git a/target/linux/airoha/patches-6.18/922-net-airoha-add-AN7581-PON-data-and-control-paths.patch b/target/linux/airoha/patches-6.18/922-net-airoha-add-AN7581-PON-data-and-control-paths.patch
 new file mode 100644
-index 0000000000..8ea4b01375
+index 0000000000..a52032b3d9
 --- /dev/null
 +++ b/target/linux/airoha/patches-6.18/922-net-airoha-add-AN7581-PON-data-and-control-paths.patch
-@@ -0,0 +1,1140 @@
+@@ -0,0 +1,1133 @@
 +File series fully applied, ends at patch patches/platform/930-net-airoha-fix-native-l2b-entry-layout.patch
 +From c2a7d3efff5e7e7c13d7d1e400646fbf13c4d8a7 Mon Sep 17 00:00:00 2001
 +From: pbs05 <27010143+pbs05@users.noreply.github.com>
@@ -406,14 +380,7 @@ index 0000000000..8ea4b01375
 + 
 + 	return 0;
 + }
-+@@ -2616,16 +2830,72 @@ static int airoha_dev_set_features(struc
-+ 	else
-+ 		airoha_dev_lro_disable(dev);
-+ 
-+-	phylink_disconnect_phy(dev->phylink);
-++	if (dev->phylink)
-++		phylink_disconnect_phy(dev->phylink);
-+ 
++@@ -2619,11 +2833,66 @@ static int airoha_dev_set_features(struc
 + 	return 0;
 + }
 + 
