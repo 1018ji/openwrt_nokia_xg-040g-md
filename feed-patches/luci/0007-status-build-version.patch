@@ -23,10 +23,10 @@ index 5e6ec77..13a118b 100644
 +msgid "Build Version"
 +msgstr "编译版本"
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-index 93a6606..8560995 100644
+index e2806b4..dcd50c4 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-@@ -135,6 +135,15 @@ function readPpeSummary() {
+@@ -147,6 +147,15 @@ function readPpeSummary() {
  	});
  }
  
@@ -42,17 +42,17 @@ index 93a6606..8560995 100644
  function loadTemperatures() {
  	return L.resolveDefault(uci.load('pon'), null).then(function() {
  		return Promise.all([ readCpuTemp(), readPonTemp() ]);
-@@ -154,7 +163,8 @@ return baseclass.extend({
- 			L.resolveDefault(loadTemperatures(), []),
- 			L.resolveDefault(readCpuCores(), null),
- 			L.resolveDefault(readPpeSummary(), ''),
--			L.resolveDefault(readCpuUsage(), null)
-+			L.resolveDefault(readCpuUsage(), null),
-+			L.resolveDefault(readBuildVersion(), '')
- 		]);
+@@ -169,7 +178,8 @@ return baseclass.extend({
+ 				L.resolveDefault(loadTemperatures(), []),
+ 				L.resolveDefault(readCpuCores(), null),
+ 				L.resolveDefault(readPpeSummary(), ''),
+-				cpuusage
++				cpuusage,
++				L.resolveDefault(readBuildVersion(), '')
+ 			]);
+ 		});
  	},
- 
-@@ -166,7 +176,8 @@ return baseclass.extend({
+@@ -182,7 +192,8 @@ return baseclass.extend({
  		    temps       = data[5],
  		    cores       = data[6],
  		    ppe         = data[7],
@@ -62,7 +62,7 @@ index 93a6606..8560995 100644
  
  		luciversion = luciversion.branch + ' ' + luciversion.revision;
  
-@@ -222,6 +233,11 @@ return baseclass.extend({
+@@ -238,6 +249,11 @@ return baseclass.extend({
  			ids.push('ppe');
  		}
  

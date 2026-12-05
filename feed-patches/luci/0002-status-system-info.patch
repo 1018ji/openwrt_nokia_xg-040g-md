@@ -3,9 +3,10 @@ LuCI status page: CPU usage, temperature, architecture with core count, PPE flow
 Four rows on the System box; a value that cannot be read is left out.
  - CPU usage: busy share of all cores in percent ("CPU 使用率"), above Load
    Average. It is computed from two /proc/stat samples: the previous poll of
-   the page is the first one; the first load of the page has none and shows 0%.
+   the page is the first one; the first load of the page waits half a second for its own.
    Samples closer than 2s (the page's immediate second poll) are ignored and the
-   last value is kept, since such a short window reads far too high.
+   last value is kept, since such a short window reads far too high. load() reads CPU
+   usage first and on its own, so the other requests start only after it.
    Shown as "?" when /proc/stat cannot be read.
  - Temperature: "CPU: x °C, PON: y °C". CPU is the cpu-thermal zone in
    /sys/class/thermal; PON is `ponctl --device <pon.@xpon[0].device> status
@@ -43,10 +44,10 @@ index 8f02a57..fd4d7c6 100644
 +msgid "PPE flow table"
 +msgstr "PPE 流表"
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-index 3a2d2f1..ad40883 100644
+index 3a2d2f1..7a77105 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-@@ -25,6 +25,123 @@ var callSystemInfo = rpc.declare({
+@@ -25,24 +25,164 @@ var callSystemInfo = rpc.declare({
  	method: 'info'
  });
  
@@ -103,7 +104,7 @@ index 3a2d2f1..ad40883 100644
 +}
 +
 +// Busy share of all CPUs in percent, from two /proc/stat samples. The page polls,
-+// so the previous poll is the first sample; the first load has none and shows 0%.
++// so the previous poll is the first sample; the first load has none and waits 0.5s.
 +var lastCpuSample = null;
 +var lastCpuPercent = 0;
 +
@@ -146,11 +147,22 @@ index 3a2d2f1..ad40883 100644
 +
 +		lastCpuSample = now;
 +
-+		if (!prev)
-+			return 0;
++		if (prev) {
++			lastCpuPercent = cpuPercent(prev, now);
++			return lastCpuPercent;
++		}
 +
-+		lastCpuPercent = cpuPercent(prev, now);
-+		return lastCpuPercent;
++		// First load, no previous poll: measure over half a second.
++		return new Promise(function(resolve) { window.setTimeout(resolve, 500); })
++			.then(readCpuSample)
++			.then(function(next) {
++				if (!next)
++					return null;
++
++				lastCpuSample = next;
++				lastCpuPercent = cpuPercent(now, next);
++				return lastCpuPercent;
++			});
 +	});
 +}
 +
@@ -170,20 +182,32 @@ index 3a2d2f1..ad40883 100644
  return baseclass.extend({
  	title: _('System'),
  
-@@ -34,7 +151,11 @@ return baseclass.extend({
- 			L.resolveDefault(callSystemInfo(), {}),
- 			L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
- 			L.resolveDefault(callGetUnixtime(), 0),
+ 	load: function() {
+-		return Promise.all([
+-			L.resolveDefault(callSystemBoard(), {}),
+-			L.resolveDefault(callSystemInfo(), {}),
+-			L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
+-			L.resolveDefault(callGetUnixtime(), 0),
 -			uci.load('system')
-+			uci.load('system'),
-+			L.resolveDefault(loadTemperatures(), []),
-+			L.resolveDefault(readCpuCores(), null),
-+			L.resolveDefault(readPpeSummary(), ''),
-+			L.resolveDefault(readCpuUsage(), null)
- 		]);
+-		]);
++		// CPU usage first and on its own: both its /proc/stat samples are taken
++		// before the requests below, whose process spawns would count as usage.
++		return L.resolveDefault(readCpuUsage(), null).then(function(cpuusage) {
++			return Promise.all([
++				L.resolveDefault(callSystemBoard(), {}),
++				L.resolveDefault(callSystemInfo(), {}),
++				L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
++				L.resolveDefault(callGetUnixtime(), 0),
++				uci.load('system'),
++				L.resolveDefault(loadTemperatures(), []),
++				L.resolveDefault(readCpuCores(), null),
++				L.resolveDefault(readPpeSummary(), ''),
++				cpuusage
++			]);
++		});
  	},
  
-@@ -42,7 +163,11 @@ return baseclass.extend({
+ 	render: function(data) {
  		var boardinfo   = data[0],
  		    systeminfo  = data[1],
  		    luciversion = data[2],
@@ -196,7 +220,7 @@ index 3a2d2f1..ad40883 100644
  
  		luciversion = luciversion.branch + ' ' + luciversion.revision;
  
-@@ -65,12 +190,13 @@ return baseclass.extend({
+@@ -65,12 +205,13 @@ return baseclass.extend({
  		var fields = [
  			_('Hostname'),         boardinfo.hostname,
  			_('Model'),            boardinfo.model,
@@ -211,7 +235,7 @@ index 3a2d2f1..ad40883 100644
  			_('Load Average'),     Array.isArray(systeminfo.load) ? '%.2f, %.2f, %.2f'.format(
  				systeminfo.load[0] / 65535.0,
  				systeminfo.load[1] / 65535.0,
-@@ -78,6 +204,18 @@ return baseclass.extend({
+@@ -78,6 +219,18 @@ return baseclass.extend({
  			) : null
  		];
  
