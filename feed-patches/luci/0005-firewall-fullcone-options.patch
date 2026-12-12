@@ -63,10 +63,10 @@ index ae78fb1..952dbeb 100644
  		o.modalonly = true;
  
 diff --git a/applications/luci-app-firewall/po/zh_Hans/firewall.po b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-index c0e49a4..5794864 100644
+index ec827b0..4932774 100644
 --- a/applications/luci-app-firewall/po/zh_Hans/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-@@ -1562,3 +1562,21 @@ msgstr "有效的防火墙标记"
+@@ -1583,3 +1583,21 @@ msgstr "有效的防火墙标记"
  
  #~ msgid "Output"
  #~ msgstr "出站数据"

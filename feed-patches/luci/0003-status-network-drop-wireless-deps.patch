@@ -11,7 +11,7 @@ the Wi-Fi QR code, so luci-mod-network does not depend on it either.
 Re-add the dependencies if wireless is ever enabled.
 
 diff --git a/modules/luci-mod-network/Makefile b/modules/luci-mod-network/Makefile
-index eee0827..5b3f1a9 100644
+index eee0827..15874bb 100644
 --- a/modules/luci-mod-network/Makefile
 +++ b/modules/luci-mod-network/Makefile
 @@ -7,7 +7,7 @@

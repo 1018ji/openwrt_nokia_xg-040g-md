@@ -377,16 +377,16 @@ index 786b826..0000000
 -	}
 -});
 diff --git a/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json b/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
-index 372c618..292ccd8 100644
+index 99bfd0f..1bb5479 100644
 --- a/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
 +++ b/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
-@@ -97,18 +97,6 @@
+@@ -82,18 +82,6 @@
  		}
  	},
  
 -	"admin/system/plugins": {
 -		"title": "Plugins",
--		"order": 4,
+-		"order": 3,
 -		"action": {
 -			"type": "view",
 -			"path": "system/plugins"

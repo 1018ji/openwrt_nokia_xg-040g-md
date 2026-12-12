@@ -10,10 +10,10 @@ DHCPv6 leases are left as upstream.
 Based on 1018ji/build-ponwrt-xg-040g-md patches/feeds/luci/100-...
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index f993871..8f02a57 100644
+index 2e44015..6d1c0ae 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -16801,3 +16801,75 @@ msgstr "… 及另外 %d 个。"
+@@ -17063,3 +17063,75 @@ msgstr "… 及另外 %d 个。"
  
  #~ msgid "Set Static"
  #~ msgstr "设为静态"
@@ -106,7 +106,7 @@ index 0269fc7..1afe6db 100644
  # call BuildPackage - OpenWrt buildroot signature
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.css b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.css
 new file mode 100644
-index 0000000..ca8eb63
+index 0000000..67a88a3
 --- /dev/null
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.css
 @@ -0,0 +1,135 @@
@@ -121,7 +121,7 @@ index 0000000..ca8eb63
 +	overflow-wrap: anywhere;
 +}
 +
-+#status_leases .device-alias-edit {
++#status_leases4 .device-alias-edit {
 +	position: relative;
 +	display: inline-flex;
 +	align-items: center;
@@ -139,17 +139,17 @@ index 0000000..ca8eb63
 +	box-shadow: none;
 +}
 +
-+#status_leases .device-alias-edit[hidden] {
++#status_leases4 .device-alias-edit[hidden] {
 +	display: none;
 +}
 +
-+#status_leases .device-alias-edit:hover,
-+#status_leases .device-alias-edit:focus-visible {
++#status_leases4 .device-alias-edit:hover,
++#status_leases4 .device-alias-edit:focus-visible {
 +	background: var(--background-color-medium);
 +	color: var(--primary-color-high);
 +}
 +
-+#status_leases .device-alias-edit:focus-visible {
++#status_leases4 .device-alias-edit:focus-visible {
 +	outline: 2px solid var(--primary-color-high);
 +	outline-offset: 2px;
 +}
@@ -213,7 +213,7 @@ index 0000000..ca8eb63
 +}
 +
 +@media (pointer: coarse) {
-+	#status_leases .device-alias-edit::after {
++	#status_leases4 .device-alias-edit::after {
 +		content: '';
 +		position: absolute;
 +		inset: -6px;
@@ -247,7 +247,7 @@ index 0000000..ca8eb63
 +}
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
 new file mode 100644
-index 0000000..a404dac
+index 0000000..8734d65
 --- /dev/null
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
 @@ -0,0 +1,372 @@
@@ -343,7 +343,7 @@ index 0000000..a404dac
 +}
 +
 +function refreshCells() {
-+	for (const cell of document.querySelectorAll('#status_leases [data-device-alias-mac]')) {
++	for (const cell of document.querySelectorAll('#status_leases4 [data-device-alias-mac]')) {
 +		cell.querySelector('.device-alias-name').textContent = resolveName(
 +			cell.getAttribute('data-device-alias-mac'), cell.getAttribute('data-device-alias-original'));
 +		const button = cell.querySelector('button');
@@ -459,7 +459,7 @@ index 0000000..a404dac
 +}
 +
 +function restoreFocus(mac) {
-+	for (const cell of document.querySelectorAll('#status_leases [data-device-alias-mac]')) {
++	for (const cell of document.querySelectorAll('#status_leases4 [data-device-alias-mac]')) {
 +		if (cell.getAttribute('data-device-alias-mac') == mac) {
 +			const button = cell.querySelector('button');
 +			if (button && !button.disabled && !button.hidden) {
@@ -468,7 +468,7 @@ index 0000000..a404dac
 +			}
 +		}
 +	}
-+	const table = document.getElementById('status_leases');
++	const table = document.getElementById('status_leases4');
 +	if (table) {
 +		table.setAttribute('tabindex', '-1');
 +		table.focus();
@@ -624,41 +624,41 @@ index 0000000..a404dac
 +	renderHostnameCell
 +});
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-index 99856f2..e067859 100644
+index cea1000..c14811f 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 @@ -4,6 +4,7 @@
- 'require uci';
  'require network';
  'require validation';
+ 'require tools.dhcp as dhcptools';
 +'require tools.device-aliases as deviceAliases';
  
- const callLuciDHCPLeases = rpc.declare({
- 	object: 'luci-rpc',
-@@ -28,7 +29,8 @@ return baseclass.extend({
- 			callLuciDHCPLeases(),
+ return baseclass.extend({
+ 	title: _('DHCP Leases'),
+@@ -13,7 +14,8 @@ return baseclass.extend({
+ 			dhcptools.getLeases(),
  			network.getHostHints(),
- 			L.hasSystemFeature('ufpd') ? callUfpList() : null,
+ 			network.fetchFingerprints(),
 -			L.resolveDefault(uci.load('dhcp'))
 +			L.resolveDefault(uci.load('dhcp')),
 +			deviceAliases.loadAliases()
  		]);
  	},
  
-@@ -139,11 +141,11 @@ return baseclass.extend({
- 			else if (lease.hostname)
- 				host = lease.hostname;
+@@ -78,6 +80,13 @@ return baseclass.extend({
+ 		cbi_update_table(table4, leases4.map(L.bind(function(lease) {
+ 			const columns = dhcptools.leaseColumns4(lease, hosts, macaddr);
  
--			if (macaddr)
-+			if (macaddr && typeof(lease.macaddr) == 'string')
- 				vendor = macaddr[lease.macaddr.toLowerCase()]?.vendor ?? null;
- 
- 			const columns = [
--				'%h'.format(host || '-'),
-+				deviceAliases.renderHostnameCell(lease, host || '-', !isReadonlyView),
- 				lease.ipaddr,
- 				'%h'.format(vendor ? lease.macaddr + ` (${vendor})` : lease.macaddr),
- 				lease.duid || '-',
++			// the hostname cell follows the optional Interface cell; show the editable alias there
++			const name = (lease.macaddr && hosts) ? hosts.getHostnameByMACAddr(lease.macaddr) : null;
++			const original = (name && lease.hostname && lease.hostname != name)
++				? '%s (%s)'.format(lease.hostname, name) : lease.hostname;
++			columns[dhcptools.odhcpdServesDHCPv4() ? 1 : 0] =
++				deviceAliases.renderHostnameCell(lease, original || '-', !isReadonlyView);
++
+ 			if (!isReadonlyView && lease.macaddr != null) {
+ 				columns.push(E('button', {
+ 					'class': 'cbi-button cbi-button-apply',
 diff --git a/modules/luci-mod-status/root/etc/config/device_aliases b/modules/luci-mod-status/root/etc/config/device_aliases
 new file mode 100644
 index 0000000..cb985f1
@@ -675,7 +675,7 @@ index 0000000..82fc281
 @@ -0,0 +1 @@
 +/etc/config/device_aliases
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index b3f2cef..b8af588 100644
+index 5d7fa40..787b4df 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -2,6 +2,7 @@
