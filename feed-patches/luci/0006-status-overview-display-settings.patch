@@ -27,11 +27,27 @@ same page. Only hidden entries are listed, so new rows are shown by default:
 The per-box Hide buttons are gone. Without write permission the page is shown
 as configured and has no Settings button.
 
+The Network panel's table also gains three rows after Active Connections, taken
+from the zWRT status page: Online Users (hosts with a resolved ARP entry on
+br-lan, from a new luci.getOnlineUsers rpcd method), Total upload bandwidth and
+Total download bandwidth (rate of the physical WAN device, found by following
+PPPoE and VLAN layers down: pppoe-wan on pon0.10 counts pon0; a progress bar
+against the link speed, or 10 Gbps when the device reports none).
+
+The rate comes from two sysfs counter samples like the CPU usage: the previous
+poll is the first sample, the first load waits 0.5s, and samples closer than 2s
+keep the last value. A reset counter shows ? for that round. The ACL lists the
+counters under both /sys/class/net and /sys/devices/*/net, because rpcd allows a
+symlink only when both the path that was asked for and its target are listed.
+
+The rows hide one by one like the other rows (data-row moves from the table to
+each row). An existing hide of network.connections now hides only that row.
+
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index f6c021c..587d256 100644
+index f6c021c..7979270 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -1021,6 +1021,34 @@ msgstr "活动"
+@@ -1021,6 +1021,49 @@ msgstr "活动"
  msgid "Active Connections"
  msgstr "活动连接"
  
@@ -63,10 +79,25 @@ index f6c021c..587d256 100644
 +msgid "Self-generated addresses table"
 +msgstr "自生成地址表格"
 +
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Online Users"
++msgstr "在线用户"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Total upload bandwidth"
++msgstr "总上传带宽"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Total download bandwidth"
++msgstr "总下载带宽"
++
  #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dhcp.js:48
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js:127
  msgid "Active DHCPv4 Leases"
-@@ -17147,3 +17175,15 @@ msgstr "温度"
+@@ -17147,3 +17190,15 @@ msgstr "温度"
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
  msgid "PPE flow table"
  msgstr "PPE 流表"
@@ -82,6 +113,37 @@ index f6c021c..587d256 100644
 +#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 +msgid "Unable to stage the display settings: %s"
 +msgstr "无法暂存显示设置：%s"
+diff --git a/modules/luci-base/root/usr/share/rpcd/ucode/luci b/modules/luci-base/root/usr/share/rpcd/ucode/luci
+index b0c4238..777af6a 100644
+--- a/modules/luci-base/root/usr/share/rpcd/ucode/luci
++++ b/modules/luci-base/root/usr/share/rpcd/ucode/luci
+@@ -677,6 +677,26 @@ const methods = {
+ 
+ 			return { result: dev_stats };
+ 		}
++	},
++
++	// Hosts the router has a resolved ARP entry for on the LAN bridge (flag 0x2 = complete)
++	getOnlineUsers: {
++		call: function() {
++			const fd = open('/proc/net/arp', 'r');
++
++			if (!fd)
++				return { onlineusers: null };
++
++			let onlineusers = 0;
++
++			for (let line = fd.read('line'); length(line); line = fd.read('line'))
++				if (match(trim(line), /^[^ ]+ +0x[0-9a-f]+ +0x2 +[^ ]+ +[^ ]+ +br-lan$/))
++					onlineusers++;
++
++			fd.close();
++
++			return { onlineusers };
++		}
+ 	}
+ };
+ 
 diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
 index eea3c35..efffec6 100644
 --- a/modules/luci-mod-status/Makefile
@@ -190,20 +252,210 @@ index 60661f6..7768b13 100644
  				E('td', { 'class': 'td left' }, [
  					(fields[key].used != null) ? progressbar(fields[key].used, fields[key].size, true) : '?'
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
-index 9bff395..a12ef4c 100644
+index 9bff395..4b470f1 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
-@@ -94,7 +94,8 @@ return baseclass.extend({
- 			{ label: _('Active Connections'), value: ct_max ? ct_count : null }
+@@ -14,6 +14,157 @@ const callOdhcp6cStats = rpc.declare({
+ 	expect: { '': {} },
+ });
+ 
++const callOnlineUsers = rpc.declare({
++	object: 'luci',
++	method: 'getOnlineUsers',
++	expect: { '': {} },
++});
++
++// Capacity of a WAN device that reports no link speed (the PON port), in Mbps
++const WAN_FALLBACK_MBPS = 10000;
++
++// A previous sample older than this (ms) is not used for a rate; the page polls every 5s
++const WAN_SAMPLE_MAX_AGE = 30000;
++
++// Bytes through the WAN devices and their rate in Mbps, from two sysfs samples.
++// The page polls, so the previous poll is the first sample; the first load has
++// none and waits 0.5s, like the CPU usage.
++let lastWanSample = null;
++let lastWanRates = [ null, null ];
++
++function readWanSample(names) {
++	return Promise.all(names.map((name) => Promise.all([
++		L.resolveDefault(fs.read(`/sys/class/net/${name}/statistics/rx_bytes`), null),
++		L.resolveDefault(fs.read(`/sys/class/net/${name}/statistics/tx_bytes`), null)
++	]))).then((rows) => {
++		const bytes = new Map();
++
++		names.forEach((name, i) => {
++			const rx = parseInt(rows[i][0]), tx = parseInt(rows[i][1]);
++
++			if (Number.isFinite(rx) && Number.isFinite(tx))
++				bytes.set(name, [ rx, tx ]);
++		});
++
++		return { bytes, count: names.length, time: Date.now() };
++	});
++}
++
++function wanRates(prev, now) {
++	const ms = now.time - prev.time;
++
++	if (ms <= 0 || !now.count || now.bytes.size != now.count)
++		return [ null, null ];
++
++	let download = 0, upload = 0;
++
++	for (const [ name, [ rx, tx ] ] of now.bytes) {
++		const old = prev.bytes.get(name);
++
++		// a counter that went back means the device was reset: no rate this round
++		if (!old || rx < old[0] || tx < old[1])
++			return [ null, null ];
++
++		// bytes / milliseconds * 8 / 1000 = decimal Mbps
++		download += (rx - old[0]) * 8 / ms / 1000;
++		upload += (tx - old[1]) * 8 / ms / 1000;
++	}
++
++	return [ download, upload ];
++}
++
++function readWanRates(names) {
++	return readWanSample(names).then((now) => {
++		let prev = lastWanSample;
++
++		// The panel is not polled while it is hidden: a sample from before that
++		// would give the average over the whole time, so measure again instead.
++		if (prev && now.time - prev.time > WAN_SAMPLE_MAX_AGE)
++			prev = null;
++
++		// The page polls once more right after its first load. That window is only
++		// a few ms, so the rate is noise: keep the last value until the samples
++		// are far enough apart.
++		if (prev && now.time - prev.time < 2000)
++			return lastWanRates;
++
++		lastWanSample = now;
++
++		if (prev) {
++			lastWanRates = wanRates(prev, now);
++			return lastWanRates;
++		}
++
++		// First load, no previous poll: measure over half a second.
++		return new Promise((resolve) => window.setTimeout(resolve, 500))
++			.then(() => readWanSample(names))
++			.then((next) => {
++				lastWanSample = next;
++				lastWanRates = wanRates(now, next);
++				return lastWanRates;
++			});
++	});
++}
++
++function bandwidthbar(value, capacity) {
++	const mbps = (value != null && Number.isFinite(value)) ? Math.max(0, value) : null;
++	const percent = mbps != null ? mbps / capacity * 100 : 0;
++	const unit = (capacity >= 1000) ? '%s Gbps'.format(capacity / 1000) : '%s Mbps'.format(capacity);
++
++	return E('div', {
++		'class': 'cbi-progressbar',
++		'title': mbps != null
++			? '%.2f Mbps / %s (%.1f%%)'.format(mbps, unit, percent)
++			: '- / %s'.format(unit)
++	}, E('div', { 'style': 'width:%.2f%%'.format(Math.min(100, percent)) }));
++}
++
++// The physical device behind each WAN interface: PPPoE and VLAN layers are
++// followed down, so pppoe-wan over pon0.10 counts as pon0.
++function wanDevices(networks) {
++	const lower = new Map(), devices = new Map();
++
++	for (const net of networks) {
++		const l3 = net.getL3Device(), l2 = net.getL2Device();
++
++		if (l3 && l2 && l3.getName() != l2.getName())
++			lower.set(l3.getName(), l2);
++	}
++
++	for (const net of networks) {
++		let dev = net.getL2Device() || net.getL3Device();
++		const seen = new Set();
++
++		while (dev && !seen.has(dev.getName())) {
++			seen.add(dev.getName());
++
++			const parent = lower.get(dev.getName()) || (dev.getType() == 'vlan' ? dev.getParent() : null);
++
++			if (!parent || seen.has(parent.getName()))
++				break;
++
++			dev = parent;
++		}
++
++		if (dev)
++			devices.set(dev.getName(), dev);
++	}
++
++	return devices;
++}
++
++function wanCapacity(devices) {
++	let capacity = 0;
++
++	for (const dev of devices.values()) {
++		const speed = Number(dev.getSpeed());
++
++		capacity += (Number.isFinite(speed) && speed > 0 && speed < 0xffffffff) ? speed : WAN_FALLBACK_MBPS;
++	}
++
++	return capacity || WAN_FALLBACK_MBPS;
++}
++
+ function progressbar(value, max, byte) {
+ 	const vn = parseInt(value) || 0;
+ 	const mn = parseInt(max) || 100;
+@@ -85,27 +236,41 @@ return baseclass.extend({
+ 			network.getWANNetworks(),
+ 			network.getWAN6Networks(),
+ 			callOdhcp6cStats(),
+-		]);
++			L.resolveDefault(callOnlineUsers(), {}),
++		]).then(([ ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats, onlineusers ]) => {
++			const devices = wanDevices([ ...wan_nets, ...wan6_nets ]);
++			const names = [ ...devices.keys() ];
++
++			return (names.length ? L.resolveDefault(readWanRates(names), [ null, null ]) : Promise.resolve([ null, null ]))
++				.then((rates) => [ ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats, onlineusers,
++					rates, wanCapacity(devices) ]);
++		});
+ 	},
+ 
+-	render([ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats]) {
++	render([ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats, onlineusers, rates, capacity]) {
+ 
+ 		const fields = [
+-			{ label: _('Active Connections'), value: ct_max ? ct_count : null }
++			{ id: 'connections', label: _('Active Connections'),
++			  node: (ct_max && ct_count != null) ? progressbar(ct_count, ct_max) : null },
++			{ id: 'onlineusers', label: _('Online Users'),
++			  node: Number.isInteger(onlineusers?.onlineusers) ? String(onlineusers.onlineusers) : null },
++			{ id: 'upload', label: _('Total upload bandwidth'),
++			  node: (rates[1] != null) ? bandwidthbar(rates[1], capacity) : null },
++			{ id: 'download', label: _('Total download bandwidth'),
++			  node: (rates[0] != null) ? bandwidthbar(rates[0], capacity) : null }
  		];
  
--		const ctstatus = E('table', { 'class': 'table' });
-+		// data-row: the overview settings hide the cards and the counter on their own
-+		const ctstatus = E('table', { 'class': 'table', 'data-row': 'connections' });
++		// data-row: the overview settings hide the cards and each row on their own
+ 		const ctstatus = E('table', { 'class': 'table' });
  
- 		for (const { label, value } of fields) {
- 			ctstatus.appendChild(E('tr', { 'class': 'tr' }, [
-@@ -105,7 +106,7 @@ return baseclass.extend({
+-		for (const { label, value } of fields) {
+-			ctstatus.appendChild(E('tr', { 'class': 'tr' }, [
++		for (const { id, label, node } of fields) {
++			ctstatus.appendChild(E('tr', { 'class': 'tr', 'data-row': id }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ label ]),
+-				E('td', { 'class': 'td left' }, [
+-					(value != null) ? progressbar(value, ct_max) : '?'
+-				])
++				E('td', { 'class': 'td left' }, [ node ?? '?' ])
  			]));
  		}
  
@@ -244,10 +496,10 @@ index c14811f..fbb587b 100644
  			self_generated
  		]);
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-index e9379ef..9d06c0b 100644
+index e9379ef..e108ac0 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-@@ -4,34 +4,108 @@
+@@ -4,34 +4,111 @@
  'require poll';
  'require fs';
  'require network';
@@ -308,7 +560,10 @@ index e9379ef..9d06c0b 100644
 +		{ key: 'ports' },
 +		{ key: 'network', rows: [
 +			{ id: 'info',        label: _('Network Information') },
-+			{ id: 'connections', label: _('Active Connections') }
++			{ id: 'connections', label: _('Active Connections') },
++			{ id: 'onlineusers', label: _('Online Users') },
++			{ id: 'upload',      label: _('Total upload bandwidth') },
++			{ id: 'download',    label: _('Total download bandwidth') }
 +		] },
 +		{ key: 'dhcp', rows: [
 +			{ id: 'dhcp4title', label: _('DHCPv4 heading') },
@@ -376,7 +631,7 @@ index e9379ef..9d06c0b 100644
  	invokeIncludesLoad: function(includes, first_load) {
  		var tasks = [], has_load = false;
  
-@@ -59,7 +133,7 @@ return view.extend({
+@@ -59,7 +136,7 @@ return view.extend({
  	poll_status: function(includes, containers, first_load) {
  		return network.flushCache().then(L.bind(
  			this.invokeIncludesLoad, this, includes, first_load
@@ -385,7 +640,7 @@ index e9379ef..9d06c0b 100644
  			for (var i = 0; i < includes.length; i++) {
  				var content = null;
  
-@@ -80,36 +154,221 @@ return view.extend({
+@@ -80,36 +157,221 @@ return view.extend({
  				}
  
  				if (content != null) {
@@ -621,7 +876,7 @@ index e9379ef..9d06c0b 100644
  
  		for (var i = 0; i < includes.length; i++) {
  			var title = null;
-@@ -122,27 +381,17 @@ return view.extend({
+@@ -122,27 +384,17 @@ return view.extend({
  						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
  					});
  
@@ -671,7 +926,7 @@ index 0000000..d0d5454
 @@ -0,0 +1 @@
 +/etc/config/overview
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 18200e8..067b2fe 100644
+index 18200e8..666b41b 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -2,7 +2,7 @@
@@ -683,7 +938,22 @@ index 18200e8..067b2fe 100644
  			"file": {
  				"/etc/board.json": [ "read" ],
  				"/proc/cpuinfo": [ "read" ],
-@@ -25,7 +25,7 @@
+@@ -15,17 +15,21 @@
+ 				"/usr/libexec/luci-ppe-summary": [ "exec" ],
+ 				"/proc/sys/net/netfilter/nf_conntrack_count": [ "read" ],
+ 				"/proc/sys/net/netfilter/nf_conntrack_max": [ "read" ],
++				"/sys/class/net/*/statistics/rx_bytes": [ "read" ],
++				"/sys/class/net/*/statistics/tx_bytes": [ "read" ],
++				"/sys/devices/*/net/*/statistics/rx_bytes": [ "read" ],
++				"/sys/devices/*/net/*/statistics/tx_bytes": [ "read" ],
+ 				"/www/luci-static/resources/view/status/include": [ "list" ]
+ 			},
+ 			"ubus": {
+ 				"cgi-io": [ "exec" ],
+-				"luci": [ "getVersion", "getUnixtime", "getOdhcp6cStats" ],
++				"luci": [ "getVersion", "getUnixtime", "getOdhcp6cStats", "getOnlineUsers" ],
+ 				"file": [ "list", "read" ],
+ 				"system": [ "board", "info" ]
  			}
  		},
  		"write": {
