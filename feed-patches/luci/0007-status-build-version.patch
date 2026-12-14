@@ -11,10 +11,10 @@ It is a row of the System box like the others, so the overview display settings
 `list hide 'system.version'` in /etc/config/overview, and it is shown by default.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 7979270..841a4da 100644
+index da90ecc..be1e331 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -17202,3 +17202,7 @@ msgstr "其他挂载点"
+@@ -16770,3 +16770,7 @@ msgstr "其他挂载点"
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
  msgid "Unable to stage the display settings: %s"
  msgstr "无法暂存显示设置：%s"
@@ -89,7 +89,7 @@ index e108ac0..e4bfd17 100644
  		{ key: 'memory', rows: [
  			{ id: 'available', label: _('Total Available') },
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index cf9d844..150fd5d 100644
+index ce71943..540ce5f 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -5,6 +5,7 @@

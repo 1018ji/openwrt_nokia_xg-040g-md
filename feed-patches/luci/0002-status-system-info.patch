@@ -17,7 +17,7 @@ Four rows on the System box; a value that cannot be read is left out.
    /usr/libexec/luci-ppe-summary which reads /sys/kernel/debug/ppe/entries.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 6d1c0ae..f6c021c 100644
+index 65cd7b8..2387137 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
 @@ -2245,6 +2245,10 @@ msgstr "CNAME 或 fqdn"
@@ -31,7 +31,7 @@ index 6d1c0ae..f6c021c 100644
  #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dns.js:196
  msgid "Cache"
  msgstr "缓存"
-@@ -17135,3 +17139,11 @@ msgstr "仅允许汉字、英文字母、数字、空格、- 和 _。"
+@@ -16703,3 +16707,11 @@ msgstr "仅允许汉字、英文字母、数字、空格、- 和 _。"
  #: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
  msgid "You do not have permission to edit hostnames."
  msgstr "您没有编辑主机名的权限。"
@@ -292,7 +292,7 @@ index 0000000..dd95a83
 +	}
 +' "$entries" 2>/dev/null
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 787b4df..18200e8 100644
+index 1341512..a69ea10 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -2,14 +2,23 @@

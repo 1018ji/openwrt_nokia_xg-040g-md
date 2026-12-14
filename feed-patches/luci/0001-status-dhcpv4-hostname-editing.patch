@@ -10,13 +10,13 @@ DHCPv6 leases are left as upstream.
 Based on 1018ji/build-ponwrt-xg-040g-md patches/feeds/luci/100-...
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 2e44015..6d1c0ae 100644
+index c7f4577..65cd7b8 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -17063,3 +17063,75 @@ msgstr "… 及另外 %d 个。"
- 
- #~ msgid "Set Static"
- #~ msgstr "设为静态"
+@@ -16579,3 +16579,127 @@ msgstr "…"
+ #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
+ msgid "… and %d more."
+ msgstr "… 及另外 %d 个。"
 +
 +#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
 +msgid "A valid MAC address is required."
@@ -29,6 +29,58 @@ index 2e44015..6d1c0ae 100644
 +#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
 +msgid "Custom hostname editing is unavailable: %s"
 +msgstr "自定义主机名编辑暂不可用：%s"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Unable to remove the lease: %s"
++msgstr "无法移除租约：%s"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Forget lease"
++msgstr "清除租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "The lease is forgotten at once and its address can be given to another device. The device itself is not told: if it is still connected, it keeps using the address until it renews its lease, which can cause address conflicts."
++msgstr "租约会被立即清除，其地址可分配给其他设备。设备本身不会收到通知：如果它仍在连接，会继续使用该地址直到续约，这可能导致地址冲突。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Only forget leases of devices which are gone."
++msgstr "仅清除已离线设备的租约。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Forget the addresses the device has registered; it registers them again if it still uses them"
++msgstr "清除设备已注册的地址；如果设备仍在使用，它会再次注册这些地址"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Forget addresses"
++msgstr "清除地址"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "The device has been asked to renew its lease; forget the lease without waiting for it"
++msgstr "已要求设备续约；不再等待，直接清除该租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "The device does not support being asked to renew; forget the lease"
++msgstr "设备不支持被要求续约；清除该租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Ask the device to renew its lease now; the lease is forgotten if the device does not respond"
++msgstr "立即要求设备续约；如果设备没有响应，则清除该租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Renew lease"
++msgstr "续约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Static"
++msgstr "静态"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Edit the static lease of this device"
++msgstr "编辑此设备的静态租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "This lease is static, but its configuration was not found"
++msgstr "此租约是静态的，但未找到其配置"
 +
 +#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
 +msgid "Edit hostname"
@@ -624,18 +676,18 @@ index 0000000..8734d65
 +	renderHostnameCell
 +});
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-index cea1000..c14811f 100644
+index bada283..6fd268f 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-@@ -4,6 +4,7 @@
- 'require network';
+@@ -5,6 +5,7 @@
  'require validation';
+ 'require ui';
  'require tools.dhcp as dhcptools';
 +'require tools.device-aliases as deviceAliases';
  
  return baseclass.extend({
  	title: _('DHCP Leases'),
-@@ -13,7 +14,8 @@ return baseclass.extend({
+@@ -14,7 +15,8 @@ return baseclass.extend({
  			dhcptools.getLeases(),
  			network.getHostHints(),
  			network.fetchFingerprints(),
@@ -645,7 +697,7 @@ index cea1000..c14811f 100644
  		]);
  	},
  
-@@ -78,6 +80,13 @@ return baseclass.extend({
+@@ -164,6 +166,13 @@ return baseclass.extend({
  		cbi_update_table(table4, leases4.map(L.bind(function(lease) {
  			const columns = dhcptools.leaseColumns4(lease, hosts, macaddr);
  
@@ -656,9 +708,9 @@ index cea1000..c14811f 100644
 +			columns[dhcptools.odhcpdServesDHCPv4() ? 1 : 0] =
 +				deviceAliases.renderHostnameCell(lease, original || '-', !isReadonlyView);
 +
- 			if (!isReadonlyView && lease.macaddr != null) {
- 				columns.push(E('button', {
- 					'class': 'cbi-button cbi-button-apply',
+ 			if (!isReadonlyView && lease.macaddr != null)
+ 				columns.push(E('div', {}, [
+ 					this.renderStaticLeaseAction(lease, this.handleCreateStaticLease4, dhcptools.hasStaticLease4(lease)), ' ',
 diff --git a/modules/luci-mod-status/root/etc/config/device_aliases b/modules/luci-mod-status/root/etc/config/device_aliases
 new file mode 100644
 index 0000000..cb985f1
@@ -675,7 +727,7 @@ index 0000000..82fc281
 @@ -0,0 +1 @@
 +/etc/config/device_aliases
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 5d7fa40..787b4df 100644
+index 2e4850f..1341512 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -2,6 +2,7 @@

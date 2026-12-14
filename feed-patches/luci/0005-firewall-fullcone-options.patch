@@ -8,7 +8,7 @@ source directly, and the Simplified Chinese strings are appended to the po file.
 Re-check this patch whenever SONIC_FULLCONE_COMMIT is bumped.
 
 diff --git a/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js b/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js
-index ae78fb1..952dbeb 100644
+index c0db51c..36df1fb 100644
 --- a/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js
 +++ b/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js
 @@ -56,6 +56,12 @@ return view.extend({
@@ -24,7 +24,7 @@ index ae78fb1..952dbeb 100644
  		let p = [
  			s.option(form.ListValue, 'input', _('Input', 'firewall input')),
  			s.option(form.ListValue, 'output', _('Output', 'firewall output')),
-@@ -179,6 +185,12 @@ return view.extend({
+@@ -186,6 +192,12 @@ return view.extend({
  			return null;
  		};
  
@@ -37,7 +37,7 @@ index ae78fb1..952dbeb 100644
  		o = s.taboption('general', form.Flag, 'mtu_fix', _('MSS clamping'));
  		o.modalonly = true;
  
-@@ -281,6 +293,24 @@ return view.extend({
+@@ -287,6 +299,24 @@ return view.extend({
  		o.placeholder = '0.0.0.0/0';
  		o.modalonly = true;
  

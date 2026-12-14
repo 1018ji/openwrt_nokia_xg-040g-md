@@ -6,10 +6,10 @@ list keeps its DUID and IAID columns. Static leases are matched on the lease
 data and not on what is displayed, so Reserve IP is unaffected.
 
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-index fbb587b..49edae5 100644
+index 96ad0a1..3bceb11 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-@@ -77,15 +77,23 @@ return baseclass.extend({
+@@ -163,15 +163,23 @@ return baseclass.extend({
  
  		const table4 = dhcptools.leaseTable4({ 'id': 'status_leases4', 'class': 'table leases' }, actions());
  
@@ -34,5 +34,5 @@ index fbb587b..49edae5 100644
 +			// no DUID and IAID columns in the DHCPv4 table
 +			columns.splice(first + 3, 2);
  
- 			if (!isReadonlyView && lease.macaddr != null) {
- 				columns.push(E('button', {
+ 			if (!isReadonlyView && lease.macaddr != null)
+ 				columns.push(E('div', {}, [
