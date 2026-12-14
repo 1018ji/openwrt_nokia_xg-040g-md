@@ -1,37 +1,17 @@
-LuCI status page: CPU usage, temperature, architecture with core count, PPE flow table.
+LuCI status page: temperature and architecture with core count.
 
-Four rows on the System box; a value that cannot be read is left out.
- - CPU usage: busy share of all cores in percent ("CPU 使用率"), above Load
-   Average. It is computed from two /proc/stat samples: the previous poll of
-   the page is the first one; the first load of the page waits half a second for its own.
-   Samples closer than 2s (the page's immediate second poll) are ignored and the
-   last value is kept, since such a short window reads far too high. load() reads CPU
-   usage first and on its own, so the other requests start only after it.
-   Shown as "?" when /proc/stat cannot be read.
+Two rows on the System box; a value that cannot be read is left out.
  - Temperature: "CPU: x °C, PON: y °C". CPU is the cpu-thermal zone in
    /sys/class/thermal; PON is `ponctl --device <pon.@xpon[0].device> status
    --json` (frontend.temperature_celsius).
  - Architecture: the CPU model that procd reports plus the core count,
    "ARMv8 Processor rev 4 x 4".
- - PPE flow table: "PPE0: b/t, PPE1: b/t[, DRAM: b/t]", from
-   /usr/libexec/luci-ppe-summary which reads /sys/kernel/debug/ppe/entries.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 65cd7b8..2387137 100644
+index 65cd7b8..a3751aa 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -2245,6 +2245,10 @@ msgstr "CNAME 或 fqdn"
- msgid "CPU usage (%)"
- msgstr "CPU 使用率（%）"
- 
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-+msgid "CPU usage"
-+msgstr "CPU 使用率"
-+
- #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dns.js:196
- msgid "Cache"
- msgstr "缓存"
-@@ -16703,3 +16707,11 @@ msgstr "仅允许汉字、英文字母、数字、空格、- 和 _。"
+@@ -16703,3 +16703,7 @@ msgstr "仅允许汉字、英文字母、数字、空格、- 和 _。"
  #: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
  msgid "You do not have permission to edit hostnames."
  msgstr "您没有编辑主机名的权限。"
@@ -39,15 +19,12 @@ index 65cd7b8..2387137 100644
 +#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +msgid "Temperature"
 +msgstr "温度"
-+
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-+msgid "PPE flow table"
-+msgstr "PPE 流表"
+\ No newline at end of file
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-index 3a2d2f1..7a77105 100644
+index 3a2d2f1..73a4719 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-@@ -25,24 +25,164 @@ var callSystemInfo = rpc.declare({
+@@ -25,6 +25,64 @@ var callSystemInfo = rpc.declare({
  	method: 'info'
  });
  
@@ -103,76 +80,6 @@ index 3a2d2f1..7a77105 100644
 +	});
 +}
 +
-+// Busy share of all CPUs in percent, from two /proc/stat samples. The page polls,
-+// so the previous poll is the first sample; the first load has none and waits 0.5s.
-+var lastCpuSample = null;
-+var lastCpuPercent = 0;
-+
-+function readCpuSample() {
-+	return L.resolveDefault(fs.read('/proc/stat'), '').then(function(text) {
-+		var m = String(text).match(/^cpu\s+(.*)$/m);
-+
-+		if (!m)
-+			return null;
-+
-+		var v = m[1].trim().split(/\s+/).map(Number);
-+
-+		// user nice system idle iowait irq softirq steal; guest time is already in user
-+		return {
-+			idle:  (v[3] || 0) + (v[4] || 0),
-+			total: v.slice(0, 8).reduce(function(a, n) { return a + (n || 0); }, 0),
-+			time:  Date.now()
-+		};
-+	});
-+}
-+
-+function cpuPercent(prev, now) {
-+	var total = now.total - prev.total;
-+
-+	return total > 0 ? 100 * (1 - (now.idle - prev.idle) / total) : null;
-+}
-+
-+function readCpuUsage() {
-+	return readCpuSample().then(function(now) {
-+		var prev = lastCpuSample;
-+
-+		if (!now)
-+			return null;
-+
-+		// The page polls once more right after its first load. That window is only
-+		// a few ms and mostly the page's own requests, so it reads high: keep the
-+		// last value until the samples are far enough apart.
-+		if (prev && now.time - prev.time < 2000)
-+			return lastCpuPercent;
-+
-+		lastCpuSample = now;
-+
-+		if (prev) {
-+			lastCpuPercent = cpuPercent(prev, now);
-+			return lastCpuPercent;
-+		}
-+
-+		// First load, no previous poll: measure over half a second.
-+		return new Promise(function(resolve) { window.setTimeout(resolve, 500); })
-+			.then(readCpuSample)
-+			.then(function(next) {
-+				if (!next)
-+					return null;
-+
-+				lastCpuSample = next;
-+				lastCpuPercent = cpuPercent(now, next);
-+				return lastCpuPercent;
-+			});
-+	});
-+}
-+
-+// "PPE0: bound/total, PPE1: bound/total[, DRAM: bound/total]", empty without PPE
-+function readPpeSummary() {
-+	return L.resolveDefault(fs.exec_direct('/usr/libexec/luci-ppe-summary'), '').then(function(text) {
-+		return String(text || '').trim();
-+	});
-+}
-+
 +function loadTemperatures() {
 +	return L.resolveDefault(uci.load('pon'), null).then(function() {
 +		return Promise.all([ readCpuTemp(), readPonTemp() ]);
@@ -182,45 +89,29 @@ index 3a2d2f1..7a77105 100644
  return baseclass.extend({
  	title: _('System'),
  
- 	load: function() {
--		return Promise.all([
--			L.resolveDefault(callSystemBoard(), {}),
--			L.resolveDefault(callSystemInfo(), {}),
--			L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
--			L.resolveDefault(callGetUnixtime(), 0),
+@@ -34,7 +92,9 @@ return baseclass.extend({
+ 			L.resolveDefault(callSystemInfo(), {}),
+ 			L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
+ 			L.resolveDefault(callGetUnixtime(), 0),
 -			uci.load('system')
--		]);
-+		// CPU usage first and on its own: both its /proc/stat samples are taken
-+		// before the requests below, whose process spawns would count as usage.
-+		return L.resolveDefault(readCpuUsage(), null).then(function(cpuusage) {
-+			return Promise.all([
-+				L.resolveDefault(callSystemBoard(), {}),
-+				L.resolveDefault(callSystemInfo(), {}),
-+				L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
-+				L.resolveDefault(callGetUnixtime(), 0),
-+				uci.load('system'),
-+				L.resolveDefault(loadTemperatures(), []),
-+				L.resolveDefault(readCpuCores(), null),
-+				L.resolveDefault(readPpeSummary(), ''),
-+				cpuusage
-+			]);
-+		});
++			uci.load('system'),
++			L.resolveDefault(loadTemperatures(), []),
++			L.resolveDefault(readCpuCores(), null)
+ 		]);
  	},
  
- 	render: function(data) {
+@@ -42,7 +102,9 @@ return baseclass.extend({
  		var boardinfo   = data[0],
  		    systeminfo  = data[1],
  		    luciversion = data[2],
 -		    unixtime    = data[3];
 +		    unixtime    = data[3],
 +		    temps       = data[5],
-+		    cores       = data[6],
-+		    ppe         = data[7],
-+		    cpuusage    = data[8];
++		    cores       = data[6];
  
  		luciversion = luciversion.branch + ' ' + luciversion.revision;
  
-@@ -65,12 +205,13 @@ return baseclass.extend({
+@@ -65,7 +127,7 @@ return baseclass.extend({
  		var fields = [
  			_('Hostname'),         boardinfo.hostname,
  			_('Model'),            boardinfo.model,
@@ -229,13 +120,7 @@ index 3a2d2f1..7a77105 100644
  			_('Target Platform'),  (L.isObject(boardinfo.release) ? boardinfo.release.target : ''),
  			_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),
  			_('Kernel Version'),   boardinfo.kernel,
- 			_('Local Time'),       datestr,
- 			_('Uptime'),           systeminfo.uptime ? '%t'.format(systeminfo.uptime) : null,
-+			_('CPU usage'),        (typeof(cpuusage) == 'number') ? '%.0f%%'.format(cpuusage) : null,
- 			_('Load Average'),     Array.isArray(systeminfo.load) ? '%.2f, %.2f, %.2f'.format(
- 				systeminfo.load[0] / 65535.0,
- 				systeminfo.load[1] / 65535.0,
-@@ -78,6 +219,18 @@ return baseclass.extend({
+@@ -78,6 +140,15 @@ return baseclass.extend({
  			) : null
  		];
  
@@ -248,54 +133,14 @@ index 3a2d2f1..7a77105 100644
 +		if (temperature)
 +			fields.push(_('Temperature'), temperature);
 +
-+		if (ppe)
-+			fields.push(_('PPE flow table'), ppe);
-+
  		var table = E('table', { 'class': 'table' });
  
  		for (var i = 0; i < fields.length; i += 2) {
-diff --git a/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
-new file mode 100755
-index 0000000..dd95a83
---- /dev/null
-+++ b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
-@@ -0,0 +1,31 @@
-+#!/bin/sh
-+# Summarise the Airoha PPE flow table as "PPE0: bound/total, PPE1: ..., DRAM: ...".
-+# Prints nothing when the table is not available (no PPE, debugfs not mounted).
-+entries=/sys/kernel/debug/ppe/entries
-+
-+[ -r "$entries" ] || exit 0
-+
-+awk '
-+	function hex(s,   i, n) {
-+		n = 0
-+		s = tolower(s)
-+		for (i = 1; i <= length(s); i++)
-+			n = n * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1
-+		return n
-+	}
-+	function seg(name, e) {
-+		return sprintf("%s: %d/%d", name, b[e], t[e])
-+	}
-+	# Lines are "<hex index> <state> <type> ..."; indexes below 8192 belong to
-+	# PPE0, below 16384 to PPE1 and the rest to the shared DRAM table.
-+	/^[0-9a-fA-F]+ / && ($3 == "IPv4" || $3 == "IPv6") {
-+		i = hex($1)
-+		e = (i < 8192) ? 0 : (i < 16384) ? 1 : 2
-+		t[e]++
-+		if ($2 == "BND") b[e]++
-+	}
-+	END {
-+		printf("%s, %s", seg("PPE0", 0), seg("PPE1", 1))
-+		if (t[2]) printf(", %s", seg("DRAM", 2))
-+	}
-+' "$entries" 2>/dev/null
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 1341512..a69ea10 100644
+index 1341512..d516477 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-@@ -2,14 +2,23 @@
+@@ -2,14 +2,21 @@
  	"luci-mod-status-index": {
  		"description": "Grant access to main status display",
  		"read": {
@@ -304,13 +149,11 @@ index 1341512..a69ea10 100644
  			"file": {
  				"/etc/board.json": [ "read" ],
 +				"/proc/cpuinfo": [ "read" ],
-+				"/proc/stat": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/type": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/temp": [ "read" ],
 +				"/sys/devices/virtual/thermal/thermal_zone*/type": [ "read" ],
 +				"/sys/devices/virtual/thermal/thermal_zone*/temp": [ "read" ],
 +				"/usr/sbin/ponctl --device * status --json": [ "exec" ],
-+				"/usr/libexec/luci-ppe-summary": [ "exec" ],
  				"/proc/sys/net/netfilter/nf_conntrack_count": [ "read" ],
  				"/proc/sys/net/netfilter/nf_conntrack_max": [ "read" ],
  				"/www/luci-static/resources/view/status/include": [ "list" ]

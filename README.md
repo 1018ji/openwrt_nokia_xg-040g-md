@@ -59,10 +59,10 @@ make download -j$(nproc) && make -j$(nproc)
 - **首页显示设置**（`feed-patches/luci/0006`）：页面标题「状态」右侧有一个绿色的「设置」按钮（不放在页头，因为手机上页头的小标签太小又会竖着叠起来），点开选择首页显示什么：系统、内存、存储的每一行，端口状态整个面板，网络面板的「网络信息」（IPv4/IPv6 上游两张卡片）和「活动连接」「在线用户」「总上传带宽」「总下载带宽」各自独立，DHCP 租约的 DHCPv4 标题、DHCPv4 表格、DHCPv6 标题、DHCPv6 表格、自生成 IPv6 地址（RFC 9686）的标题和表格各自独立（旧版本里的 `network`、`dhcp.dhcp4`、`dhcp.dhcp6` 隐藏项不再生效）。面板的组头勾选框按细项状态显示全选、半选或空。在弹窗里点「保存」后，先暂存为“未保存的配置”，再“保存并应用”才永久生效；点「关闭」或按 Esc 则放弃这次修改。设置保存在 `/etc/config/overview`（刷机升级时保留），只记录被隐藏的项，所以以后新增的行默认显示。
 - **状态页**（`feed-patches/luci`）：
   - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在 `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
-  - 系统面板：*CPU 使用率*（`feed-patches/luci/0002`，读 `/proc/stat` 两次采样，在「平均负载」上面；读不到显示 `?`，设置里可以隐藏）、*温度*（`CPU: x °C, PON: y °C`）、带核数的*架构*（`ARMv8 Processor rev 4 x 4`）和 *PPE 流表*。读不到的值不显示。
-  - 系统面板的*编译版本*（`r24-20261202-26763f9`，与 release 标签一致），排在 *PPE 流表* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
+  - 系统面板：*温度*（`CPU: x °C, PON: y °C`）和带核数的*架构*（`ARMv8 Processor rev 4 x 4`），来自 `feed-patches/luci/0002`。读不到的值不显示。
+  - 系统面板的*编译版本*（`r24-20261202-26763f9`，与 release 标签一致），排在 *温度* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
   - DHCPv4 租约表去掉了 DUID 和 IAID 两列（`feed-patches/luci/0008`）；DHCPv6 租约表保持不变。“预留 IP”按租约数据匹配，不受影响。
-  - 网络面板的表格在「活动连接」下面多了三行（`feed-patches/luci/0006`，来自 zWRT）：*在线用户*（`br-lan` 上已解析的 ARP 条目数，新增的 rpcd 方法 `luci.getOnlineUsers`）、*总上传带宽* 和 *总下载带宽*（WAN 物理设备的实时速率：顺着 PPPoE 和 VLAN 往下找，`pppoe-wan` 在 `pon0.10` 上就统计 `pon0`；进度条的容量取链路速度，设备不上报时按 10 Gbps 算）。速率读 `/sys/class/net/<设备>/statistics` 的两次采样，口径和 CPU 使用率一样：上一次轮询是第一个样本，首次加载等 0.5 秒，间隔不足 2 秒时沿用上一次的值，计数器回退时这一轮显示 `?`。三行可以在首页「设置」里分别隐藏。
+  - 网络面板的表格在「活动连接」下面多了三行（`feed-patches/luci/0006`，来自 zWRT）：*在线用户*（`br-lan` 上已解析的 ARP 条目数，新增的 rpcd 方法 `luci.getOnlineUsers`）、*总上传带宽* 和 *总下载带宽*（WAN 物理设备的实时速率：顺着 PPPoE 和 VLAN 往下找，`pppoe-wan` 在 `pon0.10` 上就统计 `pon0`；进度条的容量取链路速度，设备不上报时按 10 Gbps 算）。速率读 `/sys/class/net/<设备>/statistics` 的两次采样，上一次轮询是第一个样本，首次加载等 0.5 秒，间隔不足 2 秒时沿用上一次的值，计数器回退时这一轮显示 `?`。三行可以在首页「设置」里分别隐藏。
   - 去掉了“系统 > 插件”和“网络 > 网络诊断”两个菜单。
 - **首次启动默认值**（`99-custom-defaults`，一个脚本；改里面的值就能调整；恢复出厂设置后会再次运行，保留配置的 sysupgrade 不会）：
   - WAN：PON 口上的 VLAN 10 PPPoE 拨号（`pon0.10`），没有 `wan6`；PPPoE 账号密码到设备上自己填（LuCI → 网络 → 接口 → wan）
