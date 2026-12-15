@@ -1,0 +1,2828 @@
+LuCI status page: everything on the overview page.
+
+One patch for the overview page (modules/luci-mod-status); the other luci
+patches (wireless dependencies, menus, firewall) have nothing to do with it.
+
+Editable DHCPv4 hostnames
+ - A pencil next to each DHCPv4 lease hostname sets a display name keyed by MAC
+   (stored in /etc/config/device_aliases, kept across sysupgrade). It only
+   changes what the page shows; DNS and DHCP address assignment are untouched.
+   Saving stages the change like any other UCI edit: only the "Unsaved
+   Changes" indicator in the header is updated, and the usual Save & Apply
+   applies it. DHCPv6 leases are left as upstream.
+ - The DHCPv4 lease table drops its DUID and IAID columns: Interface (when
+   odhcpd serves DHCPv4), Hostname, IPv4 address, MAC address, Remaining time
+   and the Reserve IP button. The DHCPv6 list keeps them. Static leases are
+   matched on the lease data and not on what is displayed, so Reserve IP is
+   unaffected.
+ Based on 1018ji/build-ponwrt-xg-040g-md patches/feeds/luci/100-...
+
+System box
+ - CPU usage, above Load Average: the busy share of all cores in percent, from
+   two /proc/stat samples. The previous poll of the page is the first sample;
+   the first load has none, shows ? and the box is loaded again 0.6s later, so
+   nothing waits for it. Samples closer than 0.5s keep the last value, one older
+   than 30s is not used. Shown as ? when /proc/stat cannot be read.
+ - Temperature: "CPU: x °C, PON: y °C". CPU is the cpu-thermal zone in
+   /sys/class/thermal; PON is `ponctl --device <pon.@xpon[0].device> status
+   --json` (frontend.temperature_celsius). A value that cannot be read is
+   left out.
+ - Architecture: the CPU model that procd reports plus the core count,
+   "ARMv8 Processor rev 4 x 4".
+ - PPE flow table, under Temperature: "PPE0: b/t, PPE1: b/t[, DRAM: b/t]"
+   (bound entries / all entries), from /usr/libexec/luci-ppe-summary which
+   reads /sys/kernel/debug/ppe/entries. The kernel walks the whole table to
+   produce it (about 0.2s of CPU), so it is read at most every 15s and the
+   polls in between keep the last text. Left out without PPE or debugfs.
+ - Build Version, under PPE flow table: DISTRIB_BUILD of /etc/openwrt_release
+   (patches/0011, filled in by the firmware build), e.g.
+   "r24-20261202-26763f9". Left out when the file has no such value. The file
+   is read directly because `ubus call system board` does not report the
+   field; the rpcd ACL gets read access to it.
+
+Display settings
+ A green "Settings" button on the right of the "Status" title (not in the
+ header, where the indicators are small and stack up on a phone) opens a
+ dialog with a checkbox tree. Each box (System, Memory, Storage, Ports,
+ Network, DHCP Leases) has a header checkbox that is ticked when everything
+ under it is shown, empty when nothing is, and half ticked otherwise;
+ clicking it switches the whole box.
+  - System, Memory and Storage: every row on its own (Storage also has one
+    switch for the other mounts, e.g. tmpfs (/tmp/.ujail)).
+  - Ports: the box as a whole.
+  - Network: "Network Information" (the IPv4 / IPv6 upstream cards), "Active
+    Connections", "Online Users" and the two bandwidth rows, each on its own.
+  - DHCP Leases: the DHCPv4, DHCPv6 and self-generated address headings and
+    tables, each on its own.
+ A box with every row switched off disappears.
+
+ The dialog is a native modal: Dismiss (or Esc) throws the changes away, Save
+ shows them on the page and stages them like any other UCI edit. What is
+ hidden lives in /etc/config/overview (kept across sysupgrade), so every
+ browser sees the same page. Only hidden entries are listed, so new rows are
+ shown by default:
+     config overview 'main'
+             list hide 'system.temperature'
+             list hide 'ports'
+ Without write permission the page is shown as configured and has no
+ Settings button.
+
+Network box: online users and bandwidth
+ Three rows after Active Connections, taken from the zWRT status page: Online
+ Users (hosts with a resolved ARP entry on br-lan, from a new
+ luci.getOnlineUsers rpcd method), Total upload bandwidth and Total download
+ bandwidth (rate of the physical WAN device, found by following PPPoE and
+ VLAN layers down: pppoe-wan on pon0.10 counts pon0; a progress bar against
+ the link speed, or 10 Gbps when the device reports none).
+
+ The rate comes from two sysfs counter samples: the previous poll is the
+ first sample; samples closer than 0.5s keep the last value. A reset counter
+ shows ? for that round. The ACL lists the counters under both
+ /sys/class/net and /sys/devices/*/net, because rpcd allows a symlink only
+ when both the path that was asked for and its target are listed.
+
+Removed panels
+ The DSL and Wireless panels are gone (include/50_dsl.js, include/60_wifi.js,
+ and their luci-mod-status-index-dsl / -wifi ACL groups): this device has
+ neither, and each of them cost requests on every poll. To bring wireless back,
+ restore these two files together with the dependencies dropped by 0001.
+
+Loading
+ The page used to wait for every box, and so for the slowest one (the PON
+ temperature runs ponctl), before it left "Loading view". Now render()
+ returns at once and each box fills in when its own data arrives; a box that
+ fails keeps its old content and does not affect the others (that is also how
+ a box says it is not there, so a failed load is not logged).
+
+ Until its data is in, a box with a fixed set of rows (System, Memory,
+ Storage, Network) shows those rows with a ? (an empty bar for the bar rows),
+ so the page has about its final height at once and nothing below jumps while
+ the boxes fill in. A box with nothing to show goes away again.
+
+ What the settings hide is not fetched. A hidden box is not loaded at all,
+ and a box asks this.wants(row) so a hidden row skips its own requests:
+ Temperature (ponctl, thermal zones), PPE flow table, Architecture core count, CPU usage, Build Version,
+ Local Time, the Network info cards, Active Connections, Online Users and the
+ two bandwidth rows. Switching something on in the dialog loads it right
+ away. What cannot change while the page is open is read once: the board (hostname,
+ model, kernel, architecture, target), the LuCI version, the core count, the
+ build version and the conntrack limit; only a real answer is kept, a failed
+ read is tried again. System, Memory and Storage share one `system info` call
+ per poll (tools/status-sysinfo.js; an answer under 500ms old is reused).
+
+ The DHCP box is only skipped as a whole: its rows share one lease
+ query.
+
+ The first bandwidth sample does not block: the rows show ? and the box is
+ loaded again 0.6s later, when the two samples are far enough apart for a
+ rate. Polling starts after the first load, and the poll that runs as it
+ starts is skipped when the last load is under 2s old, so the first load is
+ not repeated.
+
+diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
+index c7f4577..c1144fd 100644
+--- a/modules/luci-base/po/zh_Hans/base.po
++++ b/modules/luci-base/po/zh_Hans/base.po
+@@ -1021,6 +1021,49 @@ msgstr "活动"
+ msgid "Active Connections"
+ msgstr "活动连接"
+ 
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Network Information"
++msgstr "网络信息"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv4 heading"
++msgstr "DHCPv4 标题"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv4 table"
++msgstr "DHCPv4 表格"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv6 heading"
++msgstr "DHCPv6 标题"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "DHCPv6 table"
++msgstr "DHCPv6 表格"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Self-generated addresses heading"
++msgstr "自生成地址标题"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Self-generated addresses table"
++msgstr "自生成地址表格"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Online Users"
++msgstr "在线用户"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Total upload bandwidth"
++msgstr "总上传带宽"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Total download bandwidth"
++msgstr "总下载带宽"
++
+ #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dhcp.js:48
+ #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js:127
+ msgid "Active DHCPv4 Leases"
+@@ -2245,6 +2288,11 @@ msgstr "CNAME 或 fqdn"
+ msgid "CPU usage (%)"
+ msgstr "CPU 使用率（%）"
+ 
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "CPU usage"
++msgstr "CPU 使用率"
++
+ #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dns.js:196
+ msgid "Cache"
+ msgstr "缓存"
+@@ -16579,3 +16627,151 @@ msgstr "…"
+ #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
+ msgid "… and %d more."
+ msgstr "… 及另外 %d 个。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "A valid MAC address is required."
++msgstr "需要有效的 MAC 地址。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Another hostname is being saved."
++msgstr "正在保存其他主机名。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Custom hostname editing is unavailable: %s"
++msgstr "自定义主机名编辑暂不可用：%s"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Unable to remove the lease: %s"
++msgstr "无法移除租约：%s"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Forget lease"
++msgstr "清除租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "The lease is forgotten at once and its address can be given to another device. The device itself is not told: if it is still connected, it keeps using the address until it renews its lease, which can cause address conflicts."
++msgstr "租约会被立即清除，其地址可分配给其他设备。设备本身不会收到通知：如果它仍在连接，会继续使用该地址直到续约，这可能导致地址冲突。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Only forget leases of devices which are gone."
++msgstr "仅清除已离线设备的租约。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Forget the addresses the device has registered; it registers them again if it still uses them"
++msgstr "清除设备已注册的地址；如果设备仍在使用，它会再次注册这些地址"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Forget addresses"
++msgstr "清除地址"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "The device has been asked to renew its lease; forget the lease without waiting for it"
++msgstr "已要求设备续约；不再等待，直接清除该租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "The device does not support being asked to renew; forget the lease"
++msgstr "设备不支持被要求续约；清除该租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Ask the device to renew its lease now; the lease is forgotten if the device does not respond"
++msgstr "立即要求设备续约；如果设备没有响应，则清除该租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Renew lease"
++msgstr "续约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Static"
++msgstr "静态"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "Edit the static lease of this device"
++msgstr "编辑此设备的静态租约"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++msgid "This lease is static, but its configuration was not found"
++msgstr "此租约是静态的，但未找到其配置"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Edit hostname"
++msgstr "编辑主机名"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Saving…"
++msgstr "正在保存…"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "The custom hostname record is invalid. Check the configuration before editing."
++msgstr "自定义主机名记录无效，请检查配置后再编辑。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "The hostname is staged, but the unsaved changes indicator could not be updated. Reload the page."
++msgstr "主机名已暂存，但无法更新“未保存的配置”提示，请刷新页面。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "The hostname must not contain control characters."
++msgstr "主机名不能包含控制字符。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "The hostname must not exceed 32 characters."
++msgstr "主机名最多允许 32 个字符。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "This hostname was changed elsewhere. Reopen the editor before trying again."
++msgstr "此主机名已在其他位置更改，请重新打开编辑后再试。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Unable to confirm the staged hostname. Check pending changes before retrying."
++msgstr "无法确认主机名暂存结果，请检查待应用修改后再试。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Unable to read custom hostnames."
++msgstr "无法读取自定义主机名。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Unable to read pending configuration changes."
++msgstr "无法读取待应用的配置更改。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Unable to stage the hostname: %s"
++msgstr "暂存主机名失败：%s"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Unsupported custom hostname configuration. Update LuCI or check the configuration."
++msgstr "不支持当前自定义主机名配置，请更新 LuCI 或检查配置。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Use only Chinese characters, English letters, digits, spaces, - and _, up to 32 characters. Leave empty to restore the original hostname."
++msgstr "仅支持汉字、英文字母、数字、空格、- 和 _，最多 32 个字符；留空将恢复原主机名。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "Use only Chinese characters, English letters, digits, spaces, - and _."
++msgstr "仅允许汉字、英文字母、数字、空格、- 和 _。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
++msgid "You do not have permission to edit hostnames."
++msgstr "您没有编辑主机名的权限。"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++msgid "Temperature"
++msgstr "温度"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++msgid "PPE flow table"
++msgstr "PPE 流表"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Overview display settings"
++msgstr "概览显示设置"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Other mounts"
++msgstr "其他挂载点"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++msgid "Unable to stage the display settings: %s"
++msgstr "无法暂存显示设置：%s"
++
++#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++msgid "Build Version"
++msgstr "编译版本"
+diff --git a/modules/luci-base/root/usr/share/rpcd/ucode/luci b/modules/luci-base/root/usr/share/rpcd/ucode/luci
+index 98457c3..3b5708e 100644
+--- a/modules/luci-base/root/usr/share/rpcd/ucode/luci
++++ b/modules/luci-base/root/usr/share/rpcd/ucode/luci
+@@ -690,6 +690,26 @@ const methods = {
+ 
+ 			return { result: dev_stats };
+ 		}
++	},
++
++	// Hosts the router has a resolved ARP entry for on the LAN bridge (flag 0x2 = complete)
++	getOnlineUsers: {
++		call: function() {
++			const fd = open('/proc/net/arp', 'r');
++
++			if (!fd)
++				return { onlineusers: null };
++
++			let onlineusers = 0;
++
++			for (let line = fd.read('line'); length(line); line = fd.read('line'))
++				if (match(trim(line), /^[^ ]+ +0x[0-9a-f]+ +0x2 +[^ ]+ +[^ ]+ +br-lan$/))
++					onlineusers++;
++
++			fd.close();
++
++			return { onlineusers };
++		}
+ 	}
+ };
+ 
+diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
+index 682f87f..efffec6 100644
+--- a/modules/luci-mod-status/Makefile
++++ b/modules/luci-mod-status/Makefile
+@@ -13,6 +13,11 @@ PKG_RELEASE:=5
+ PKG_BUILD_DEPENDS:=iwinfo
+ PKG_LICENSE:=Apache-2.0
+ 
++define Package/luci-mod-status/conffiles
++/etc/config/device_aliases
++/etc/config/overview
++endef
++
+ include ../../luci.mk
+ 
+ # call BuildPackage - OpenWrt buildroot signature
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.css b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.css
+new file mode 100644
+index 0000000..67a88a3
+--- /dev/null
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.css
+@@ -0,0 +1,135 @@
++.device-alias-hostname {
++	display: inline-flex;
++	align-items: center;
++	gap: .4em;
++	max-width: 100%;
++}
++
++.device-alias-name {
++	overflow-wrap: anywhere;
++}
++
++#status_leases4 .device-alias-edit {
++	position: relative;
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	flex-shrink: 0;
++	width: 20px;
++	height: 20px;
++	min-width: 20px;
++	min-height: 20px;
++	padding: 0;
++	border-radius: 3px;
++	border-color: var(--border-color-medium);
++	background: transparent;
++	color: var(--text-color-medium);
++	box-shadow: none;
++}
++
++#status_leases4 .device-alias-edit[hidden] {
++	display: none;
++}
++
++#status_leases4 .device-alias-edit:hover,
++#status_leases4 .device-alias-edit:focus-visible {
++	background: var(--background-color-medium);
++	color: var(--primary-color-high);
++}
++
++#status_leases4 .device-alias-edit:focus-visible {
++	outline: 2px solid var(--primary-color-high);
++	outline-offset: 2px;
++}
++
++.modal.device-alias-modal {
++	box-sizing: border-box;
++	width: calc(100% - 32px);
++	max-width: 480px;
++	min-width: 0;
++	max-height: calc(100vh - 32px);
++	max-height: calc(100dvh - 32px);
++	overflow-y: auto;
++}
++
++.device-alias-fields {
++	display: grid;
++	grid-template-columns: 80px minmax(0, 1fr);
++	column-gap: 16px;
++	row-gap: 14px;
++	align-items: baseline;
++}
++
++.device-alias-fields > .cbi-value {
++	display: contents;
++}
++
++.device-alias-fields .cbi-value-title,
++.device-alias-fields > label {
++	grid-column: 1;
++}
++
++.device-alias-fields .cbi-value-field {
++	grid-column: 2;
++	min-width: 0;
++	margin: 0;
++	overflow-wrap: anywhere;
++}
++
++.device-alias-fields > input {
++	grid-column: 2;
++	min-width: 0;
++}
++
++.device-alias-fields > .device-alias-help {
++	grid-column: 2;
++	margin: -6px 0 0;
++	color: var(--text-color-medium);
++	line-height: 18px;
++}
++
++.device-alias-fields > [role="alert"] {
++	grid-column: 2;
++	margin: 0;
++}
++
++.device-alias-fields > .button-row {
++	grid-column: 1 / -1;
++	display: flex;
++	justify-content: flex-end;
++	gap: .5em;
++}
++
++@media (pointer: coarse) {
++	#status_leases4 .device-alias-edit::after {
++		content: '';
++		position: absolute;
++		inset: -6px;
++	}
++}
++
++@media (max-width: 600px) {
++	.modal.device-alias-modal {
++		margin: 16px auto;
++	}
++
++	.device-alias-fields {
++		grid-template-columns: minmax(0, 1fr);
++		row-gap: 8px;
++	}
++
++	.device-alias-fields .cbi-value-field,
++	.device-alias-fields > input,
++	.device-alias-fields > .device-alias-help,
++	.device-alias-fields > [role="alert"] {
++		grid-column: 1;
++	}
++
++	.device-alias-fields .cbi-value-field {
++		margin-bottom: 8px;
++	}
++
++	.device-alias-fields > .device-alias-help {
++		margin: 0;
++	}
++}
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
+new file mode 100644
+index 0000000..8734d65
+--- /dev/null
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/tools/device-aliases.js
+@@ -0,0 +1,372 @@
++'use strict';
++'require baseclass';
++'require rpc';
++'require ui';
++
++document.head.appendChild(E('link', {
++	'rel': 'stylesheet', 'href': L.resource('tools/device-aliases.css')
++}));
++
++const config = 'device_aliases';
++const callGet = rpc.declare({ object: 'uci', method: 'get', params: [ 'config' ], reject: true });
++const callAdd = rpc.declare({ object: 'uci', method: 'add', params: [ 'config', 'type', 'name', 'values' ], reject: true });
++const callSet = rpc.declare({ object: 'uci', method: 'set', params: [ 'config', 'section', 'values' ], reject: true });
++const callDelete = rpc.declare({ object: 'uci', method: 'delete', params: [ 'config', 'section' ], reject: true });
++const callChanges = rpc.declare({ object: 'uci', method: 'changes', params: [ 'config' ], reject: true });
++const callAccess = rpc.declare({ object: 'session', method: 'access', params: [ 'scope', 'object', 'function' ], reject: true });
++
++let records = {};
++let names = Object.create(null);
++let available = false;
++let writable = false;
++let busy = false;
++let generation = 0;
++let loadSequence = 0;
++let permission = null;
++let warned = false;
++let editor = null;
++let pendingWrite = null;
++let refreshIndicator = false;
++
++function normalizeMac(value) {
++	if (typeof(value) != 'string' || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(value))
++		return null;
++
++	const mac = value.toLowerCase();
++	return mac == '00:00:00:00:00:00' || mac == 'ff:ff:ff:ff:ff:ff' ? null : mac;
++}
++
++function sectionName(mac) {
++	return 'mac_' + mac.replace(/:/g, '');
++}
++
++function validateName(value) {
++	if (typeof(value) != 'string' || /[\x00-\x1f\x7f-\x9f]/.test(value))
++		throw new Error(_('The hostname must not contain control characters.'));
++
++	const name = value.replace(/^ +| +$/g, '');
++	if (!/^[\p{Script=Han}A-Za-z0-9 _-]*$/u.test(name))
++		throw new Error(_('Use only Chinese characters, English letters, digits, spaces, - and _.'));
++	if (Array.from(name).length > 32 || new TextEncoder().encode(name).length > 128)
++		throw new Error(_('The hostname must not exceed 32 characters.'));
++
++	return name;
++}
++
++function recordName(values, mac) {
++	const record = values[sectionName(mac)];
++	if (!record || record['.type'] != 'device' || normalizeMac(record.mac) != mac)
++		return null;
++	try {
++		const name = validateName(record.name);
++		return name && name === record.name ? name : null;
++	}
++	catch (e) {
++		return null;
++	}
++}
++
++function snapshot(values, mac) {
++	const record = values[sectionName(mac)];
++	return record ? JSON.stringify([ record['.type'], record.mac, record.name ]) : null;
++}
++
++async function readConfiguration() {
++	const reply = await callGet(config);
++	const values = reply?.values;
++	if (!values || typeof(values) != 'object' || Array.isArray(values))
++		throw new Error(_('Unable to read custom hostnames.'));
++	if (values.global?.['.type'] != 'settings' || values.global.schema_version !== '1')
++		throw new Error(_('Unsupported custom hostname configuration. Update LuCI or check the configuration.'));
++	return values;
++}
++
++function notify(message, type) {
++	ui.addNotification(null, E('p', {}, [ document.createTextNode(message) ]), type || 'info');
++}
++
++function resolveName(mac, original) {
++	return names[normalizeMac(mac)] || original || '-';
++}
++
++function refreshCells() {
++	for (const cell of document.querySelectorAll('#status_leases4 [data-device-alias-mac]')) {
++		cell.querySelector('.device-alias-name').textContent = resolveName(
++			cell.getAttribute('data-device-alias-mac'), cell.getAttribute('data-device-alias-original'));
++		const button = cell.querySelector('button');
++		if (button) {
++			button.disabled = busy || !available || !writable || !L.hasViewPermission();
++			button.hidden = !available || !writable || !L.hasViewPermission();
++		}
++	}
++}
++
++function useConfiguration(values) {
++	const next = Object.create(null);
++	for (const id of Object.keys(values)) {
++		const mac = normalizeMac(values[id]?.mac);
++		if (mac && sectionName(mac) == id) {
++			const name = recordName(values, mac);
++			if (name)
++				next[mac] = name;
++		}
++	}
++	records = values;
++	names = next;
++	available = true;
++	warned = false;
++	refreshCells();
++}
++
++async function loadAliases() {
++	if (busy)
++		return;
++	const sequence = ++loadSequence;
++	const version = generation;
++	try {
++		permission ??= callAccess('uci', config, 'write').then(reply => reply?.access === true);
++		const [ values, access ] = await Promise.all([ readConfiguration(), permission ]);
++		if (sequence != loadSequence || version != generation || busy)
++			return;
++		writable = access;
++		useConfiguration(values);
++		if (refreshIndicator)
++			await updateChangeIndicator().catch(() => {});
++	}
++	catch (e) {
++		if (sequence != loadSequence || version != generation || busy)
++			return;
++		permission = null;
++		available = writable = false;
++		records = {};
++		names = Object.create(null);
++		refreshCells();
++		if (!warned) {
++			warned = true;
++			notify(_('Custom hostname editing is unavailable: %s').format(e.message), 'warning');
++		}
++	}
++}
++
++async function saveName(mac, value, baseline) {
++	mac = normalizeMac(mac);
++	const name = validateName(value);
++	if (!mac)
++		throw new Error(_('A valid MAC address is required.'));
++	if (busy)
++		throw new Error(_('Another hostname is being saved.'));
++	if (!L.hasViewPermission())
++		throw new Error(_('You do not have permission to edit hostnames.'));
++
++	busy = true;
++	generation++;
++	refreshCells();
++	try {
++		const access = await callAccess('uci', config, 'write');
++		if (access?.access !== true)
++			throw new Error(_('You do not have permission to edit hostnames.'));
++		const values = await readConfiguration();
++		const id = sectionName(mac);
++		const current = values[id];
++		const matches = name ? recordName(values, mac) === name : !current;
++		const recovered = matches && pendingWrite?.mac === mac && pendingWrite.name === name;
++		writable = true;
++		useConfiguration(values);
++		if (matches) {
++			if (pendingWrite?.mac === mac)
++				pendingWrite = null;
++			return { changed: !!recovered, name };
++		}
++		if (snapshot(values, mac) !== baseline)
++			throw new Error(_('This hostname was changed elsewhere. Reopen the editor before trying again.'));
++		if (current && (current['.type'] != 'device' || normalizeMac(current.mac) != mac))
++			throw new Error(_('The custom hostname record is invalid. Check the configuration before editing.'));
++
++		pendingWrite = { mac, name };
++		refreshIndicator = true;
++		if (!name)
++			await callDelete(config, id);
++		else if (current)
++			await callSet(config, id, { mac, name });
++		else
++			await callAdd(config, 'device', id, { mac, name });
++
++		const saved = await readConfiguration();
++		if (name ? recordName(saved, mac) !== name : saved[id] != null)
++			throw new Error(_('Unable to confirm the staged hostname. Check pending changes before retrying.'));
++		useConfiguration(saved);
++		pendingWrite = null;
++		return { changed: true, name };
++	}
++	finally {
++		busy = false;
++		generation++;
++		refreshCells();
++	}
++}
++
++function restoreFocus(mac) {
++	for (const cell of document.querySelectorAll('#status_leases4 [data-device-alias-mac]')) {
++		if (cell.getAttribute('data-device-alias-mac') == mac) {
++			const button = cell.querySelector('button');
++			if (button && !button.disabled && !button.hidden) {
++				button.focus();
++				return;
++			}
++		}
++	}
++	const table = document.getElementById('status_leases4');
++	if (table) {
++		table.setAttribute('tabindex', '-1');
++		table.focus();
++	}
++}
++
++function closeEditor(focus) {
++	if (!editor || editor.saving)
++		return;
++	const mac = editor.mac;
++	editor = null;
++	ui.hideModal();
++	if (focus !== false)
++		restoreFocus(mac);
++}
++
++async function updateChangeIndicator() {
++	const version = generation;
++	await ui.changes.init();
++	const reply = await callChanges(config);
++	if (!Array.isArray(reply?.changes) || (reply.changes.length && !Array.isArray(ui.changes.changes?.[config])))
++		throw new Error(_('Unable to read pending configuration changes.'));
++	if (version == generation)
++		refreshIndicator = false;
++}
++
++function openEditor(lease, original) {
++	const mac = normalizeMac(lease.macaddr);
++	if (!mac || !available || !writable || !L.hasViewPermission() || busy || editor)
++		return;
++
++	const input = E('input', {
++		'id': 'device-alias-name', 'class': 'cbi-input-text', 'type': 'text',
++		'value': names[mac] || '', 'placeholder': original || '-', 'autocomplete': 'off',
++		'style': 'width:100%;box-sizing:border-box'
++	});
++	const error = E('p', { 'class': 'alert-message warning', 'role': 'alert' });
++	error.hidden = true;
++	const cancel = E('button', { 'class': 'btn cbi-button', 'type': 'button', 'click': () => closeEditor() }, [ _('Cancel') ]);
++	const save = E('button', { 'class': 'btn cbi-button cbi-button-positive important', 'type': 'button' }, [ _('Save') ]);
++	const state = editor = { mac, baseline: snapshot(records, mac), saving: false, composing: false };
++
++	const submit = async () => {
++		if (state.saving || editor !== state || state.composing)
++			return;
++		state.saving = true;
++		input.disabled = cancel.disabled = save.disabled = true;
++		save.textContent = _('Saving…');
++		error.hidden = true;
++		let result;
++		try {
++			result = await saveName(mac, input.value, state.baseline);
++		}
++		catch (e) {
++			error.textContent = _('Unable to stage the hostname: %s').format(e.message);
++			error.hidden = false;
++		}
++		finally {
++			state.saving = false;
++			input.disabled = cancel.disabled = save.disabled = false;
++			save.textContent = _('Save');
++		}
++		if (!result) {
++			input.focus();
++			return;
++		}
++		closeEditor();
++		refreshCells();
++		if (!result.changed)
++			return;
++
++		// Like any other staged UCI change, only the "Unsaved Changes" indicator in
++		// the header is refreshed; the change list opens when it is clicked.
++		try {
++			await updateChangeIndicator();
++		}
++		catch (e) {
++			notify(_('The hostname is staged, but the unsaved changes indicator could not be updated. Reload the page.'), 'warning');
++		}
++	};
++	save.addEventListener('click', submit);
++	const row = (label, value) => E('div', { 'class': 'cbi-value' }, [
++		E('span', { 'class': 'cbi-value-title' }, [ document.createTextNode(label) ]),
++		E('div', { 'class': 'cbi-value-field' }, [ document.createTextNode(value || '-') ])
++	]);
++	const content = E('div', { 'class': 'device-alias-fields' }, [
++		row(_('IPv4 address'), lease.ipaddr), row(_('MAC address'), mac.toUpperCase()),
++		E('label', { 'for': 'device-alias-name' }, [ _('Hostname') ]), input,
++		E('p', { 'class': 'device-alias-help' }, [ _('Use only Chinese characters, English letters, digits, spaces, - and _, up to 32 characters. Leave empty to restore the original hostname.') ]),
++		error, E('div', { 'class': 'button-row' }, [ cancel, ' ', save ])
++	]);
++	ui.showModal(_('Edit hostname'), [ content ], 'device-alias-modal');
++	content.addEventListener('compositionstart', () => { state.composing = true; });
++	content.addEventListener('compositionend', () => { state.composing = false; });
++	content.addEventListener('keydown', ev => {
++		if (ev.key == 'Escape') {
++			ev.stopPropagation();
++			if (!state.composing && !ev.isComposing && ev.keyCode != 229) {
++				ev.preventDefault();
++				closeEditor();
++			}
++		}
++		else if (ev.key == 'Enter' && ev.target === input && !state.composing && !ev.isComposing && ev.keyCode != 229) {
++			ev.preventDefault();
++			ev.stopPropagation();
++			submit();
++		}
++	});
++	input.focus();
++	if (input.value)
++		input.select();
++}
++
++function renderHostnameCell(lease, original, pageWritable) {
++	const mac = normalizeMac(lease.macaddr);
++	const cell = E('span', {
++		'data-device-alias-mac': mac || '', 'data-device-alias-original': original || '-',
++		'class': 'device-alias-hostname'
++	}, [ E('span', { 'class': 'device-alias-name' }, [
++		document.createTextNode(resolveName(mac, original))
++	]) ]);
++	if (mac && pageWritable && available && writable && L.hasViewPermission()) {
++		const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
++		for (const [ key, value ] of Object.entries({ viewBox: '0 0 24 24', width: '13', height: '13', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'aria-hidden': 'true', focusable: 'false' }))
++			svg.setAttribute(key, value);
++		const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
++		path.setAttribute('d', 'M16 3l5 5L8 21H3v-5L16 3zM14 5l5 5');
++		svg.appendChild(path);
++		const button = E('button', {
++			'class': 'btn cbi-button device-alias-edit', 'type': 'button', 'title': _('Edit hostname'), 'aria-label': _('Edit hostname'),
++			'click': () => openEditor(lease, original)
++		}, [ svg ]);
++		button.disabled = busy;
++		cell.appendChild(button);
++	}
++	return cell;
++}
++
++document.addEventListener('uci-reverted', () => {
++	generation++;
++	loadSequence++;
++	available = false;
++	records = {};
++	names = Object.create(null);
++	pendingWrite = null;
++	refreshIndicator = false;
++	refreshCells();
++	loadAliases();
++});
++
++return baseclass.extend({
++	loadAliases,
++	renderHostnameCell
++});
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/tools/status-sysinfo.js b/modules/luci-mod-status/htdocs/luci-static/resources/tools/status-sysinfo.js
+new file mode 100644
+index 0000000..942f0ff
+--- /dev/null
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/tools/status-sysinfo.js
+@@ -0,0 +1,33 @@
++'use strict';
++'require baseclass';
++'require rpc';
++
++/*
++ * `ubus call system info` for the boxes of the status page. System, Memory and
++ * Storage each need it on every poll; an answer asked for within the last 500ms
++ * is shared, so one poll makes one call.
++ */
++var callSystemInfo = rpc.declare({
++	object: 'system',
++	method: 'info'
++});
++
++var pending = null, started = 0;
++
++return baseclass.extend({
++	get: function() {
++		if (!pending || Date.now() - started > 500) {
++			var call = pending = callSystemInfo();
++
++			started = Date.now();
++
++			// a failed call is not shared with the next one
++			call.catch(function() {
++				if (pending === call)
++					pending = null;
++			});
++		}
++
++		return pending;
++	}
++});
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+index 3a2d2f1..a2899ef 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+@@ -3,6 +3,7 @@
+ 'require fs';
+ 'require rpc';
+ 'require uci';
++'require tools.status-sysinfo as sysinfo';
+ 
+ var callGetUnixtime = rpc.declare({
+ 	object: 'luci',
+@@ -20,21 +21,186 @@ var callSystemBoard = rpc.declare({
+ 	method: 'board'
+ });
+ 
+-var callSystemInfo = rpc.declare({
+-	object: 'system',
+-	method: 'info'
+-});
++// Values that cannot change while the page is open are read once. Only a real
++// answer is kept: a failed or empty read is tried again on the next poll.
++var fixed = {};
++
++function once(key, load, fallback) {
++	if (fixed[key])
++		return Promise.resolve(fixed[key]);
++
++	return load().then(function(value) {
++		if (value)
++			fixed[key] = value;
++
++		return value;
++	}, function() {
++		return fallback;
++	});
++}
++
++// Temperatures: the CPU zone from sysfs, the optical front end from ponctl
++function readCpuTemp() {
++	var zones = [ 0, 1, 2, 3 ].map(function(n) {
++		var base = '/sys/class/thermal/thermal_zone' + n;
++
++		return Promise.all([
++			L.resolveDefault(fs.read(base + '/type'), ''),
++			L.resolveDefault(fs.read(base + '/temp'), '')
++		]).then(function(r) {
++			var milli = parseInt(r[1], 10);
++
++			return isNaN(milli) ? null : { type: String(r[0]).trim(), temp: milli / 1000 };
++		});
++	});
++
++	return Promise.all(zones).then(function(list) {
++		list = list.filter(function(z) { return z; });
++
++		return (list.filter(function(z) { return z.type == 'cpu-thermal'; })[0] || list[0] || {}).temp;
++	});
++}
++
++function readPonTemp() {
++	var line = uci.sections('pon', 'xpon')[0];
++
++	if (!line || !line.device)
++		return Promise.resolve(null);
++
++	return L.resolveDefault(fs.exec_direct('/usr/sbin/ponctl',
++		[ '--device', line.device, 'status', '--json' ]), null).then(function(out) {
++		try {
++			var celsius = JSON.parse(out).frontend.temperature_celsius;
++
++			return typeof(celsius) == 'number' ? celsius : null;
++		}
++		catch (e) {
++			return null;
++		}
++	});
++}
++
++// Number of online CPU cores, from /proc/cpuinfo
++function readCpuCores() {
++	return L.resolveDefault(fs.read('/proc/cpuinfo'), '').then(function(text) {
++		var cores = String(text).split('\n').filter(function(line) {
++			return /^processor\s*:/.test(line);
++		}).length;
++
++		return cores || null;
++	});
++}
++
++// DISTRIB_BUILD of /etc/openwrt_release (written by the firmware build), empty when absent
++function readBuildVersion() {
++	return L.resolveDefault(fs.read('/etc/openwrt_release'), '').then(function(text) {
++		var m = String(text || '').match(/^DISTRIB_BUILD=(['"]?)(.*?)\1\s*$/m);
++
++		return m ? m[2].trim() : '';
++	});
++}
++
++// CPU usage: the busy share of all cores in percent, from two /proc/stat
++// samples. The page polls, so the previous poll is the first sample; the first
++// load has none, shows ? and the box is loaded again a little later.
++var CPU_SAMPLE_MIN_GAP = 500,    // closer samples read far too high or too low
++    CPU_SAMPLE_MAX_AGE = 30000;  // an older one is the average over too long a time
++
++var lastCpuSample = null, lastCpuUsage = null, cpuNeedsSecondSample = false;
++
++function readCpuUsage() {
++	return L.resolveDefault(fs.read('/proc/stat'), '').then(function(text) {
++		var m = String(text).match(/^cpu\s+(.*)$/m),
++		    v = m ? m[1].trim().split(/\s+/).slice(0, 8).map(Number) : [];
++
++		// user nice system idle iowait irq softirq steal
++		if (v.length < 5 || v.some(isNaN))
++			return null;
++
++		var now = {
++			time: Date.now(),
++			total: v.reduce(function(a, b) { return a + b; }, 0),
++			idle: v[3] + v[4]
++		};
++
++		var prev = lastCpuSample;
++
++		if (prev && now.time - prev.time > CPU_SAMPLE_MAX_AGE)
++			prev = null;
++
++		if (prev && now.time - prev.time < CPU_SAMPLE_MIN_GAP)
++			return lastCpuUsage;
++
++		lastCpuSample = now;
++
++		if (prev) {
++			var total = now.total - prev.total;
++
++			lastCpuUsage = (total > 0) ? 100 * (1 - (now.idle - prev.idle) / total) : null;
++			return lastCpuUsage;
++		}
++
++		cpuNeedsSecondSample = true;
++		lastCpuUsage = null;
++
++		return null;
++	});
++}
++
++// "PPE0: bound/total, PPE1: bound/total[, DRAM: bound/total]", empty without PPE.
++// The kernel walks the whole flow table to produce it (about 0.2s of CPU), so
++// it is read at most every 15s and the polls in between keep the last text.
++var PPE_MAX_AGE = 15000, lastPpe = { time: 0, text: '' };
++
++function readPpeSummary() {
++	if (Date.now() - lastPpe.time < PPE_MAX_AGE)
++		return Promise.resolve(lastPpe.text);
++
++	return L.resolveDefault(fs.exec_direct('/usr/libexec/luci-ppe-summary'), '').then(function(text) {
++		lastPpe = { time: Date.now(), text: String(text || '').trim() };
++
++		return lastPpe.text;
++	});
++}
++
++function loadTemperatures() {
++	return L.resolveDefault(uci.load('pon'), null).then(function() {
++		return Promise.all([ readCpuTemp(), readPonTemp() ]);
++	});
++}
+ 
+ return baseclass.extend({
+ 	title: _('System'),
+ 
++	// Only what a visible row needs is fetched; the rest keeps the value a missing answer would have
+ 	load: function() {
++		var self = this,
++		    want = function() {
++			    return Array.prototype.some.call(arguments, function(row) {
++				    return typeof(self.wants) != 'function' || self.wants(row);
++			    });
++		    },
++		    skip = function(value) { return Promise.resolve(value); };
++
+ 		return Promise.all([
+-			L.resolveDefault(callSystemBoard(), {}),
+-			L.resolveDefault(callSystemInfo(), {}),
+-			L.resolveDefault(callLuciVersion(), { revision: _('unknown version'), branch: 'LuCI' }),
+-			L.resolveDefault(callGetUnixtime(), 0),
+-			uci.load('system')
++			want('hostname', 'model', 'arch', 'platform', 'firmware', 'kernel') ? once('board', callSystemBoard, {}) : skip({}),
++			want('uptime', 'load') ? L.resolveDefault(sysinfo.get(), {}) : skip({}),
++			want('firmware') ? once('luci', callLuciVersion, { revision: _('unknown version'), branch: 'LuCI' }) : skip({ revision: '', branch: '' }),
++			want('time') ? L.resolveDefault(callGetUnixtime(), 0) : skip(0),
++			want('time') ? uci.load('system') : skip(null),
++			want('temperature') ? L.resolveDefault(loadTemperatures(), []) : skip([]),
++			want('arch') ? once('cores', readCpuCores, null) : skip(null),
++			want('version') ? once('build', readBuildVersion, '') : skip(''),
++			want('ppe') ? readPpeSummary() : skip(''),
++			want('cpu') ? readCpuUsage().then(function(usage) {
++				// No usage without a previous sample: the page loads this box again once the samples are far enough apart
++				if (cpuNeedsSecondSample) {
++					cpuNeedsSecondSample = false;
++					self.refreshAfter = CPU_SAMPLE_MIN_GAP + 100;
++				}
++
++				return usage;
++			}) : skip(null)
+ 		]);
+ 	},
+ 
+@@ -42,7 +208,12 @@ return baseclass.extend({
+ 		var boardinfo   = data[0],
+ 		    systeminfo  = data[1],
+ 		    luciversion = data[2],
+-		    unixtime    = data[3];
++		    unixtime    = data[3],
++		    temps       = data[5],
++		    cores       = data[6],
++		    build       = data[7],
++		    ppe         = data[8],
++		    cpuusage    = data[9];
+ 
+ 		luciversion = luciversion.branch + ' ' + luciversion.revision;
+ 
+@@ -65,12 +236,13 @@ return baseclass.extend({
+ 		var fields = [
+ 			_('Hostname'),         boardinfo.hostname,
+ 			_('Model'),            boardinfo.model,
+-			_('Architecture'),     boardinfo.system,
++			_('Architecture'),     (boardinfo.system && cores) ? '%s x %d'.format(boardinfo.system, cores) : boardinfo.system,
+ 			_('Target Platform'),  (L.isObject(boardinfo.release) ? boardinfo.release.target : ''),
+ 			_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),
+ 			_('Kernel Version'),   boardinfo.kernel,
+ 			_('Local Time'),       datestr,
+ 			_('Uptime'),           systeminfo.uptime ? '%t'.format(systeminfo.uptime) : null,
++			_('CPU usage'),        (cpuusage != null) ? '%d%%'.format(Math.round(cpuusage)) : null,
+ 			_('Load Average'),     Array.isArray(systeminfo.load) ? '%.2f, %.2f, %.2f'.format(
+ 				systeminfo.load[0] / 65535.0,
+ 				systeminfo.load[1] / 65535.0,
+@@ -78,10 +250,34 @@ return baseclass.extend({
+ 			) : null
+ 		];
+ 
++		// Row ids, in the order of `fields`; the overview settings use them to hide rows
++		var ids = [ 'hostname', 'model', 'arch', 'platform', 'firmware', 'kernel', 'time', 'uptime', 'cpu', 'load' ];
++
++		var temperature = [ [ 'CPU', temps[0] ], [ 'PON', temps[1] ] ].filter(function(item) {
++			return typeof(item[1]) == 'number';
++		}).map(function(item) {
++			return '%s: %.1f °C'.format(item[0], item[1]);
++		}).join(', ');
++
++		if (temperature) {
++			fields.push(_('Temperature'), temperature);
++			ids.push('temperature');
++		}
++
++		if (ppe) {
++			fields.push(_('PPE flow table'), ppe);
++			ids.push('ppe');
++		}
++
++		if (build) {
++			fields.push(_('Build Version'), build);
++			ids.push('version');
++		}
++
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		for (var i = 0; i < fields.length; i += 2) {
+-			table.appendChild(E('tr', { 'class': 'tr' }, [
++			table.appendChild(E('tr', { 'class': 'tr', 'data-row': ids[i / 2] }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ fields[i] ]),
+ 				E('td', { 'class': 'td left' }, [ (fields[i + 1] != null) ? fields[i + 1] : '?' ])
+ 			]));
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js
+index 0a885c0..4ac3656 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/20_memory.js
+@@ -1,11 +1,6 @@
+ 'use strict';
+ 'require baseclass';
+-'require rpc';
+-
+-var callSystemInfo = rpc.declare({
+-	object: 'system',
+-	method: 'info'
+-});
++'require tools.status-sysinfo as sysinfo';
+ 
+ function progressbar(value, max, byte) {
+ 	var vn = parseInt(value) || 0,
+@@ -24,7 +19,7 @@ return baseclass.extend({
+ 	title: _('Memory'),
+ 
+ 	load: function() {
+-		return L.resolveDefault(callSystemInfo(), {});
++		return L.resolveDefault(sysinfo.get(), {});
+ 	},
+ 
+ 	render: function(systeminfo) {
+@@ -36,19 +31,28 @@ return baseclass.extend({
+ 			_('Used'),            (mem.total && mem.free) ? (mem.total - mem.free) : null, mem.total,
+ 		];
+ 
+-		if (mem.buffered)
++		// Row ids, in the order of `fields`; the overview settings use them to hide rows
++		var ids = [ 'available', 'used' ];
++
++		if (mem.buffered) {
+ 			fields.push(_('Buffered'), mem.buffered, mem.total);
++			ids.push('buffered');
++		}
+ 
+-		if (mem.cached)
++		if (mem.cached) {
+ 			fields.push(_('Cached'), mem.cached, mem.total);
++			ids.push('cached');
++		}
+ 
+-		if (swap.total > 0)
++		if (swap.total > 0) {
+ 			fields.push(_('Swap free'), swap.free, swap.total);
++			ids.push('swap');
++		}
+ 
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		for (var i = 0; i < fields.length; i += 3) {
+-			table.appendChild(E('tr', { 'class': 'tr' }, [
++			table.appendChild(E('tr', { 'class': 'tr', 'data-row': ids[i / 3] }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ fields[i] ]),
+ 				E('td', { 'class': 'td left' }, [
+ 					(fields[i + 1] != null) ? progressbar(fields[i + 1], fields[i + 2], true) : '?'
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
+index 60661f6..c9a2f76 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/25_storage.js
+@@ -1,11 +1,7 @@
+ 'use strict';
+ 'require baseclass';
+ 'require rpc';
+-
+-var callSystemInfo = rpc.declare({
+-	object: 'system',
+-	method: 'info'
+-});
++'require tools.status-sysinfo as sysinfo';
+ 
+ var callMountPoints = rpc.declare({
+ 	object: 'luci',
+@@ -38,9 +34,12 @@ return baseclass.extend({
+ 	title: _('Storage'),
+ 
+ 	load: function() {
++		var self = this,
++		    want = function(row) { return typeof(self.wants) != 'function' || self.wants(row); };
++
+ 		return Promise.all([
+-			L.resolveDefault(callSystemInfo(), {}),
+-			L.resolveDefault(callMountPoints(), {}),
++			(want('root') || want('tmp')) ? L.resolveDefault(sysinfo.get(), {}) : Promise.resolve({}),
++			want('mounts') ? L.resolveDefault(callMountPoints(), {}) : Promise.resolve({})
+ 		]);
+ 	},
+ 
+@@ -71,10 +70,15 @@ return baseclass.extend({
+ 			existenceChk(fields, name, { used: used, size: entry.size });
+ 		}
+ 
++		// Row ids the overview settings use to hide rows; every other mount shares one
++		var ids = {};
++		ids[_('Disk space')] = 'root';
++		ids[_('Temp space')] = 'tmp';
++
+ 		var table = E('table', { 'class': 'table' });
+ 
+ 		Object.keys(fields).forEach(function(key) {
+-			table.appendChild(E('tr', { 'class': 'tr' }, [
++			table.appendChild(E('tr', { 'class': 'tr', 'data-row': ids[key] || 'mounts' }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ key ]),
+ 				E('td', { 'class': 'td left' }, [
+ 					(fields[key].used != null) ? progressbar(fields[key].used, fields[key].size, true) : '?'
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
+index 9bff395..b9bee47 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
+@@ -14,6 +14,164 @@ const callOdhcp6cStats = rpc.declare({
+ 	expect: { '': {} },
+ });
+ 
++const callOnlineUsers = rpc.declare({
++	object: 'luci',
++	method: 'getOnlineUsers',
++	expect: { '': {} },
++});
++
++// The conntrack limit cannot change while the page is open: read it once
++let ctMax = null;
++
++// Capacity of a WAN device that reports no link speed (the PON port), in Mbps
++const WAN_FALLBACK_MBPS = 10000;
++
++// A previous sample older than this (ms) is not used for a rate; the page polls every 5s
++const WAN_SAMPLE_MAX_AGE = 30000;
++
++// Bytes through the WAN devices and their rate in Mbps, from two sysfs samples.
++// The page polls, so the previous poll is the first sample; the first load has
++// none and the box is loaded again a little later.
++let lastWanSample = null;
++let lastWanRates = [ null, null ];
++
++// Samples closer than this (ms) give a rate that is mostly noise
++const WAN_SAMPLE_MIN_GAP = 500;
++
++// Set when a load took its first sample and has no rate yet
++let wanNeedsSecondSample = false;
++
++function readWanSample(names) {
++	return Promise.all(names.map((name) => Promise.all([
++		L.resolveDefault(fs.read(`/sys/class/net/${name}/statistics/rx_bytes`), null),
++		L.resolveDefault(fs.read(`/sys/class/net/${name}/statistics/tx_bytes`), null)
++	]))).then((rows) => {
++		const bytes = new Map();
++
++		names.forEach((name, i) => {
++			const rx = parseInt(rows[i][0]), tx = parseInt(rows[i][1]);
++
++			if (Number.isFinite(rx) && Number.isFinite(tx))
++				bytes.set(name, [ rx, tx ]);
++		});
++
++		return { bytes, count: names.length, time: Date.now() };
++	});
++}
++
++function wanRates(prev, now) {
++	const ms = now.time - prev.time;
++
++	if (ms <= 0 || !now.count || now.bytes.size != now.count)
++		return [ null, null ];
++
++	let download = 0, upload = 0;
++
++	for (const [ name, [ rx, tx ] ] of now.bytes) {
++		const old = prev.bytes.get(name);
++
++		// a counter that went back means the device was reset: no rate this round
++		if (!old || rx < old[0] || tx < old[1])
++			return [ null, null ];
++
++		// bytes / milliseconds * 8 / 1000 = decimal Mbps
++		download += (rx - old[0]) * 8 / ms / 1000;
++		upload += (tx - old[1]) * 8 / ms / 1000;
++	}
++
++	return [ download, upload ];
++}
++
++function readWanRates(names) {
++	return readWanSample(names).then((now) => {
++		let prev = lastWanSample;
++
++		// The panel is not polled while it is hidden: a sample from before that
++		// would give the average over the whole time, so measure again instead.
++		if (prev && now.time - prev.time > WAN_SAMPLE_MAX_AGE)
++			prev = null;
++
++		// Another load right after the last one (the settings dialog switching
++		// something on) would give a rate that is mostly noise: keep the last
++		// value until the samples are far enough apart.
++		if (prev && now.time - prev.time < WAN_SAMPLE_MIN_GAP)
++			return lastWanRates;
++
++		lastWanSample = now;
++
++		if (prev) {
++			lastWanRates = wanRates(prev, now);
++			return lastWanRates;
++		}
++
++		// First sample, no previous poll: there is no rate yet, and waiting for
++		// one here would hold the whole box back.
++		wanNeedsSecondSample = true;
++		lastWanRates = [ null, null ];
++
++		return lastWanRates;
++	});
++}
++
++function bandwidthbar(value, capacity) {
++	const mbps = (value != null && Number.isFinite(value)) ? Math.max(0, value) : null;
++	const percent = mbps != null ? mbps / capacity * 100 : 0;
++	const unit = (capacity >= 1000) ? '%s Gbps'.format(capacity / 1000) : '%s Mbps'.format(capacity);
++
++	return E('div', {
++		'class': 'cbi-progressbar',
++		'title': mbps != null
++			? '%.2f Mbps / %s (%.1f%%)'.format(mbps, unit, percent)
++			: '- / %s'.format(unit)
++	}, E('div', { 'style': 'width:%.2f%%'.format(Math.min(100, percent)) }));
++}
++
++// The physical device behind each WAN interface: PPPoE and VLAN layers are
++// followed down, so pppoe-wan over pon0.10 counts as pon0.
++function wanDevices(networks) {
++	const lower = new Map(), devices = new Map();
++
++	for (const net of networks) {
++		const l3 = net.getL3Device(), l2 = net.getL2Device();
++
++		if (l3 && l2 && l3.getName() != l2.getName())
++			lower.set(l3.getName(), l2);
++	}
++
++	for (const net of networks) {
++		let dev = net.getL2Device() || net.getL3Device();
++		const seen = new Set();
++
++		while (dev && !seen.has(dev.getName())) {
++			seen.add(dev.getName());
++
++			const parent = lower.get(dev.getName()) || (dev.getType() == 'vlan' ? dev.getParent() : null);
++
++			if (!parent || seen.has(parent.getName()))
++				break;
++
++			dev = parent;
++		}
++
++		if (dev)
++			devices.set(dev.getName(), dev);
++	}
++
++	return devices;
++}
++
++function wanCapacity(devices) {
++	let capacity = 0;
++
++	for (const dev of devices.values()) {
++		const speed = Number(dev.getSpeed());
++
++		capacity += (Number.isFinite(speed) && speed > 0 && speed < 0xffffffff) ? speed : WAN_FALLBACK_MBPS;
++	}
++
++	return capacity || WAN_FALLBACK_MBPS;
++}
++
+ function progressbar(value, max, byte) {
+ 	const vn = parseInt(value) || 0;
+ 	const mn = parseInt(max) || 100;
+@@ -78,34 +236,69 @@ function renderbox(ifc, ipv6, dhcpv6_stats) {
+ return baseclass.extend({
+ 	title: _('Network'),
+ 
++	// Only what a visible row needs is fetched
+ 	load() {
++		const want = (row) => typeof(this.wants) != 'function' || this.wants(row);
++		const wantRates = want('upload') || want('download');
++		const wantNets = want('info') || wantRates;
++		const none = Promise.resolve(null);
++
+ 		return Promise.all([
+-			fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count'),
+-			fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'),
+-			network.getWANNetworks(),
+-			network.getWAN6Networks(),
+-			callOdhcp6cStats(),
+-		]);
++			want('connections') ? fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count') : none,
++			want('connections')
++				? (ctMax != null ? Promise.resolve(ctMax) : fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max').then((value) => {
++					if (value)
++						ctMax = value;
++
++					return value;
++				}))
++				: none,
++			wantNets ? network.getWANNetworks() : Promise.resolve([]),
++			wantNets ? network.getWAN6Networks() : Promise.resolve([]),
++			want('info') ? callOdhcp6cStats() : none,
++			want('onlineusers') ? L.resolveDefault(callOnlineUsers(), {}) : none,
++		]).then(([ ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats, onlineusers ]) => {
++			const devices = wanDevices([ ...wan_nets, ...wan6_nets ]);
++			const names = [ ...devices.keys() ];
++
++			return (wantRates && names.length ? L.resolveDefault(readWanRates(names), [ null, null ]) : Promise.resolve([ null, null ]))
++				.then((rates) => {
++					// No rate without a previous sample: the page loads this box again once the samples are far enough apart
++					if (wanNeedsSecondSample) {
++						wanNeedsSecondSample = false;
++						this.refreshAfter = WAN_SAMPLE_MIN_GAP + 100;
++					}
++
++					return [ ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats, onlineusers,
++						rates, wanCapacity(devices) ];
++				});
++		});
+ 	},
+ 
+-	render([ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats]) {
++	render([ct_count, ct_max, wan_nets, wan6_nets, dhcpv6_stats, onlineusers, rates, capacity]) {
+ 
+ 		const fields = [
+-			{ label: _('Active Connections'), value: ct_max ? ct_count : null }
++			{ id: 'connections', label: _('Active Connections'),
++			  node: (ct_max && ct_count != null) ? progressbar(ct_count, ct_max) : null },
++			{ id: 'onlineusers', label: _('Online Users'),
++			  node: Number.isInteger(onlineusers?.onlineusers) ? String(onlineusers.onlineusers) : null },
++			{ id: 'upload', label: _('Total upload bandwidth'),
++			  node: (rates[1] != null) ? bandwidthbar(rates[1], capacity) : null },
++			{ id: 'download', label: _('Total download bandwidth'),
++			  node: (rates[0] != null) ? bandwidthbar(rates[0], capacity) : null }
+ 		];
+ 
++		// data-row: the overview settings hide the cards and each row on their own
+ 		const ctstatus = E('table', { 'class': 'table' });
+ 
+-		for (const { label, value } of fields) {
+-			ctstatus.appendChild(E('tr', { 'class': 'tr' }, [
++		for (const { id, label, node } of fields) {
++			ctstatus.appendChild(E('tr', { 'class': 'tr', 'data-row': id }, [
+ 				E('td', { 'class': 'td left', 'width': '33%' }, [ label ]),
+-				E('td', { 'class': 'td left' }, [
+-					(value != null) ? progressbar(value, ct_max) : '?'
+-				])
++				E('td', { 'class': 'td left' }, [ node ?? '?' ])
+ 			]));
+ 		}
+ 
+-		const netstatus = E('div', { 'class': 'network-status-table' });
++		const netstatus = E('div', { 'class': 'network-status-table', 'data-row': 'info' });
+ 
+ 		for (const wan_net of wan_nets)
+ 			netstatus.appendChild(renderbox(wan_net, false));
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
+index bada283..3bceb11 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
+@@ -5,6 +5,7 @@
+ 'require validation';
+ 'require ui';
+ 'require tools.dhcp as dhcptools';
++'require tools.device-aliases as deviceAliases';
+ 
+ return baseclass.extend({
+ 	title: _('DHCP Leases'),
+@@ -14,7 +15,8 @@ return baseclass.extend({
+ 			dhcptools.getLeases(),
+ 			network.getHostHints(),
+ 			network.fetchFingerprints(),
+-			L.resolveDefault(uci.load('dhcp'))
++			L.resolveDefault(uci.load('dhcp')),
++			deviceAliases.loadAliases()
+ 		]);
+ 	},
+ 
+@@ -161,9 +163,24 @@ return baseclass.extend({
+ 
+ 		const table4 = dhcptools.leaseTable4({ 'id': 'status_leases4', 'class': 'table leases' }, actions());
+ 
++		// the status page leaves out the DUID and IAID columns of the DHCPv4 table
++		const first = dhcptools.odhcpdServesDHCPv4() ? 1 : 0;
++		const titles = table4.querySelector('tr.table-titles').children;
++		titles[first + 4].remove();
++		titles[first + 3].remove();
++
+ 		cbi_update_table(table4, leases4.map(L.bind(function(lease) {
+ 			const columns = dhcptools.leaseColumns4(lease, hosts, macaddr);
+ 
++			// `first` is the hostname cell, after the optional Interface cell; show the editable alias there
++			const name = (lease.macaddr && hosts) ? hosts.getHostnameByMACAddr(lease.macaddr) : null;
++			const original = (name && lease.hostname && lease.hostname != name)
++				? '%s (%s)'.format(lease.hostname, name) : lease.hostname;
++			columns[first] = deviceAliases.renderHostnameCell(lease, original || '-', !isReadonlyView);
++
++			// no DUID and IAID columns in the DHCPv4 table
++			columns.splice(first + 3, 2);
++
+ 			if (!isReadonlyView && lease.macaddr != null)
+ 				columns.push(E('div', {}, [
+ 					this.renderStaticLeaseAction(lease, this.handleCreateStaticLease4, dhcptools.hasStaticLease4(lease)), ' ',
+@@ -202,16 +219,23 @@ return baseclass.extend({
+ 			}),
+ 				E('em', _('No self-generated addresses found')));
+ 
++			// the overview settings hide the self-generated addresses on their own
++			table_sg.setAttribute('data-row', 'selfgentable');
++
+ 			self_generated = E([
+-				E('h3', _('Self-generated IPv6 Addresses')),
++				E('h3', { 'data-row': 'selfgentitle' }, _('Self-generated IPv6 Addresses')),
+ 				table_sg
+ 			]);
+ 		}
+ 
++		// data-row: the overview settings hide each heading and each table on their own
++		table4.setAttribute('data-row', 'dhcp4table');
++		table6.setAttribute('data-row', 'dhcp6table');
++
+ 		return E([
+-			E('h3', _('Active DHCPv4 Leases')),
++			E('h3', { 'data-row': 'dhcp4title' }, _('Active DHCPv4 Leases')),
+ 			table4,
+-			E('h3', _('Active DHCPv6 Leases')),
++			E('h3', { 'data-row': 'dhcp6title' }, _('Active DHCPv6 Leases')),
+ 			table6,
+ 			self_generated
+ 		]);
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/50_dsl.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/50_dsl.js
+deleted file mode 100644
+index 3482a9f..0000000
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/50_dsl.js
++++ /dev/null
+@@ -1,54 +0,0 @@
+-'use strict';
+-'require baseclass';
+-'require network';
+-'require rpc';
+-
+-var callDSLMetrics = rpc.declare({
+-	object: 'dsl',
+-	method: 'metrics',
+-	expect: { '': {} }
+-});
+-
+-function format_values(format, val1, val2) {
+-	var val1Str = (val1 != null) ? format.format(val1) : '-';
+-	var val2Str = (val2 != null) ? format.format(val2) : '-';
+-	return val1Str + ' / ' + val2Str;
+-}
+-
+-function renderbox(dsl) {
+-	return E('div', { class: 'ifacebox' }, [
+-		E('div', { class: 'ifacebox-head center ' + (dsl.up ? 'active' : '') },
+-			E('strong', _('DSL Status'))),
+-		E('div', { class: 'ifacebox-body left' }, [
+-			L.itemlist(E('span'), [
+-				_('Line State'), dsl.state || '-',
+-				_('Line Mode'), dsl.mode || '-',
+-				_('Line Uptime'), '%t'.format(dsl.uptime),
+-			]),
+-			L.itemlist(E('span'), [
+-				_('Data Rate'), format_values('%1000.3mb/s', dsl.downstream.data_rate, dsl.upstream.data_rate),
+-				_('Noise Margin'), format_values('%.1f dB', dsl.downstream.snr, dsl.upstream.snr),
+-			])
+-		])
+-	]);
+-}
+-
+-return baseclass.extend({
+-	title: _('DSL'),
+-
+-	load: function() {
+-		return network.getDSLModemType().then(function(type) {
+-			if (!type)
+-				return Promise.reject();
+-
+-			return L.resolveDefault(callDSLMetrics(), {});
+-		});
+-	},
+-
+-	render: function(dsl) {
+-		if (!dsl.state)
+-			return null;
+-
+-		return E('div', { 'id': 'dsl_status_table', 'class': 'network-status-table' }, renderbox(dsl));
+-	}
+-});
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js
+deleted file mode 100644
+index 950104c..0000000
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js
++++ /dev/null
+@@ -1,407 +0,0 @@
+-'use strict';
+-'require baseclass';
+-'require dom';
+-'require network';
+-'require uci';
+-'require fs';
+-'require rpc';
+-'require firewall';
+-
+-return baseclass.extend({
+-	title: _('Wireless'),
+-
+-	WPSTranslateTbl: {
+-		Disabled: _('Disabled'),
+-		Active: _('Active'),
+-		'Timed-out': _('Timed-out'),
+-		Overlap: _('Overlap'),
+-		Unknown: _('Unknown')
+-	},
+-
+-	callSessionAccess: rpc.declare({
+-		object: 'session',
+-		method: 'access',
+-		params: [ 'scope', 'object', 'function' ],
+-		expect: { 'access': false }
+-	}),
+-
+-	wifirate(rate) {
+-		let s = `${rate.rate / 1000}\xa0${_('Mbit/s')}, ${rate.mhz}\xa0${_('MHz')}`;
+-		const generation = network.formatWifiRateGeneration(rate);
+-
+-		if (generation)
+-			s += ', ' + generation;
+-
+-		if (rate?.ht || rate?.vht) s += [
+-			rate?.vht && `, VHT-MCS\xa0${rate?.mcs}`,
+-			rate?.nss && `, VHT-NSS\xa0${rate?.nss}`,
+-			rate?.ht  && `, MCS\xa0${rate?.mcs}`,
+-			rate?.short_gi && ', ' + _('Short GI').replace(/ /g, '\xa0')
+-		].filter(Boolean).join('');
+-
+-		if (rate?.he) s += [
+-			`, HE-MCS\xa0${rate?.mcs}`,
+-			rate?.nss    && `, HE-NSS\xa0${rate?.nss}`,
+-			rate?.he_gi  && `, HE-GI\xa0${rate?.he_gi}`,
+-			rate?.he_dcm && `, HE-DCM\xa0${rate?.he_dcm}`
+-		].filter(Boolean).join('');
+-
+-		if (rate?.eht) s += [
+-			`, EHT-MCS\xa0${rate?.mcs}`,
+-			rate?.nss    && `, EHT-NSS\xa0${rate?.nss}`,
+-			rate?.eht_gi && `, EHT-GI\xa0${rate?.eht_gi}`
+-		].filter(Boolean).join('');
+-
+-		return s;
+-	},
+-
+-	handleDelClient(wifinet, mac, ev, cmd) {
+-		const exec = cmd || 'disconnect';
+-
+-		dom.parent(ev.currentTarget, '.tr').style.opacity = 0.5;
+-		ev.currentTarget.classList.add('spinning');
+-		ev.currentTarget.disabled = true;
+-		ev.currentTarget.blur();
+-
+-		/* Disconnect client before adding to maclist */
+-		wifinet.disconnectClient(mac, true, 5, 60000);
+-
+-		if (exec == 'addlist') {
+-			wifinet.maclist.push(mac);
+-
+-			uci.set('wireless', wifinet.sid, 'maclist', wifinet.maclist);
+-
+-			return uci.save()
+-				.then(L.bind(L.ui.changes.init, L.ui.changes))
+-				.then(L.bind(L.ui.changes.displayChanges, L.ui.changes));
+-		}
+-	},
+-
+-	handleGetWPSStatus(wifinet) {
+-		return rpc.declare({
+-			object: 'hostapd.%s'.format(wifinet),
+-			method: 'wps_status',
+-		})()
+-	},
+-
+-	handleCallWPS(wifinet, ev) {
+-		ev.currentTarget.classList.add('spinning');
+-		ev.currentTarget.disabled = true;
+-		ev.currentTarget.blur();
+-
+-		return rpc.declare({
+-			object: 'hostapd.%s'.format(wifinet),
+-			method: 'wps_start',
+-		})();
+-	},
+-
+-	handleCancelWPS(wifinet, ev) {
+-		ev.currentTarget.classList.add('spinning');
+-		ev.currentTarget.disabled = true;
+-		ev.currentTarget.blur();
+-
+-		return rpc.declare({
+-			object: 'hostapd.%s'.format(wifinet),
+-			method: 'wps_cancel',
+-		})();
+-	},
+-
+-	renderbox(radio, networks) {
+-		let chan = null;
+-		let freq = null;
+-		let rate = null;
+-		let coco = null;
+-		let noise = null;
+-		let tx_power = null;
+-		const badges = [];
+-
+-		for (let i = 0; i < networks.length; i++) {
+-			const net = networks[i];
+-			const is_assoc = (net.getBSSID() != '00:00:00:00:00:00' && net.getChannel() && !net.isDisabled());
+-			const quality = net.getSignalPercent();
+-
+-			let icon;
+-			if (net.isDisabled())
+-				icon = L.resource('icons/signal-none.svg');
+-			else if (quality <= 0)
+-				icon = L.resource('icons/signal-000-000.svg');
+-			else if (quality < 25)
+-				icon = L.resource('icons/signal-000-025.svg');
+-			else if (quality < 50)
+-				icon = L.resource('icons/signal-025-050.svg');
+-			else if (quality < 75)
+-				icon = L.resource('icons/signal-050-075.svg');
+-			else
+-				icon = L.resource('icons/signal-075-100.svg');
+-
+-			let WPS_button = null;
+-
+-			if (net.isWPSEnabled) {
+-				if (net.wps_status == 'Active') {
+-					WPS_button = E('button', {
+-						'class' : 'cbi-button cbi-button-remove',
+-						'click': L.bind(this.handleCancelWPS, this, net.getIfname()),
+-					}, [ _('Stop WPS') ])
+-				} else {
+-					WPS_button = E('button', {
+-						'class' : 'cbi-button cbi-button-apply',
+-						'click': L.bind(this.handleCallWPS, this, net.getIfname()),
+-					}, [ _('Start WPS') ])
+-				}
+-			}
+-
+-			const badge = renderBadge(
+-				icon,
+-				'%s: %d dBm / %s: %d%%'.format(_('Signal'), net.getSignal(), _('Quality'), quality),
+-				_('SSID'), net.getActiveSSID() || '?',
+-				_('Mode'), net.getActiveMode(),
+-				_('BSSID'), is_assoc ? (net.getActiveBSSID() || '-') : null,
+-				_('Encryption'), is_assoc ? net.getActiveEncryption() : null,
+-				_('Associations'), is_assoc ? (net.assoclist.length || '-') : null,
+-				null, is_assoc ? null : E('em', net.isDisabled() ? _('Wireless is disabled') : _('Wireless is not associated')),
+-				_('WPS status'), this.WPSTranslateTbl[net.wps_status],
+-				'', WPS_button
+-			);
+-
+-			badges.push(badge);
+-
+-			chan = (chan != null) ? chan : net.getChannel();
+-			coco = (coco != null) ? coco : net.getCountryCode();
+-			freq = (freq != null) ? freq : net.getFrequency();
+-			rate = (rate != null) ? rate : net.getBitRate();
+-			noise = (noise != null) ? noise : net.getNoise();
+-			tx_power = (tx_power != null) ? tx_power : net.getTXPower();
+-		}
+-
+-		return E('div', { class: 'ifacebox' }, [
+-			E('div', { class: 'ifacebox-head center ' + (radio.isUp() ? 'active' : '') },
+-				E('strong', radio.getName())),
+-			E('div', { class: 'ifacebox-body left' }, [
+-				L.itemlist(E('span'), [
+-					_('Type'), radio.getI18n().replace(/^Generic | Wireless Controller .+$/g, ''),
+-					_('Bitrate'), rate ? '%d %s'.format(rate, _('Mbit/s')) : null,
+-					_('Channel'), chan ? '%d (%.3f %s)'.format(chan, freq, _('GHz')) : null,
+-					_('Country Code'), coco ? '%s'.format(coco) : null,
+-					_('Noise'), noise ? '%.2f %s'.format(noise, _('dBm')) : null,
+-					_('TX Power'), tx_power ? '%.2f %s'.format(tx_power, _('dBm')): null,
+-				]),
+-				E('div', {}, badges)
+-			])
+-		]);
+-	},
+-
+-	isWPSEnabled: {},
+-
+-	load() {
+-		return Promise.all([
+-			network.getWifiDevices(),
+-			network.getWifiNetworks(),
+-			network.getHostHints(),
+-			this.callSessionAccess('access-group', 'luci-mod-status-index-wifi', 'read'),
+-			this.callSessionAccess('access-group', 'luci-mod-status-index-wifi', 'write'),
+-			firewall.getZones(),
+-			L.hasSystemFeature('wifi') ? L.resolveDefault(uci.load('wireless')) : L.resolveDefault(),
+-		]).then(L.bind(data => {
+-			const tasks = [];
+-			const radios_networks_hints = data[1];
+-			const hasWPS = L.hasSystemFeature('hostapd', 'wps');
+-
+-			for (let i = 0; i < radios_networks_hints.length; i++) {
+-				tasks.push(L.resolveDefault(radios_networks_hints[i].getAssocListWithSecurity(), []).then(L.bind((net, list) => {
+-					net.assoclist = list.sort((a, b) => a.mac.localeCompare(b.mac));
+-				}, this, radios_networks_hints[i])));
+-
+-				if (hasWPS && uci.get('wireless', radios_networks_hints[i].sid, 'wps_pushbutton') == '1') {
+-					radios_networks_hints[i].isWPSEnabled = true;
+-					tasks.push(L.resolveDefault(this.handleGetWPSStatus(radios_networks_hints[i].getIfname()), null)
+-						.then(L.bind((net, data) => {
+-							net.wps_status = data ? data.pbc_status : _('No Data');
+-					}, this, radios_networks_hints[i])));
+-				}
+-			}
+-
+-			return Promise.all(tasks).then(() => {
+-				return data;
+-			});
+-		}, this));
+-	},
+-
+-	render(data) {
+-		const radios = data[0];
+-		const networks = data[1];
+-		const hosthints = data[2];
+-		const hasReadPermission = data[3];
+-		const hasWritePermission = data[4];
+-		const zones = data[5];
+-
+-		const table = E('div', { 'class': 'network-status-table' });
+-
+-		for (let i = 0; i < radios.sort((a, b) => a.getName().localeCompare(b.getName())).length; i++)
+-			table.appendChild(this.renderbox(radios[i],
+-				networks.filter(net => { return net.getWifiDeviceName() == radios[i].getName() })));
+-
+-		if (!table.lastElementChild)
+-			return null;
+-
+-		const assoclist = E('table', { 'class': 'table assoclist', 'id': 'wifi_assoclist_table' }, [
+-			E('tr', { 'class': 'tr table-titles' }, [
+-				E('th', { 'class': 'th nowrap' }, _('Network')),
+-				E('th', { 'class': 'th hide-xs' }, _('MAC address')),
+-				E('th', { 'class': 'th' }, _('Host')),
+-				E('th', { 'class': 'th' }, '%s / %s'.format(_('Signal'), _('Noise'))),
+-				E('th', { 'class': 'th' }, '%s / %s'.format(_('RX Rate'), _('TX Rate')))
+-			])
+-		]);
+-
+-		const rows = [];
+-
+-		for (let i = 0; i < networks.length; i++) {
+-			const macfilter = uci.get('wireless', networks[i].sid, 'macfilter');
+-			const maclist = {};
+-
+-			if (macfilter != null && macfilter != 'disable') {
+-				networks[i].maclist = L.toArray(uci.get('wireless', networks[i].sid, 'maclist'));
+-				for (let j = 0; j < networks[i].maclist.length; j++) {
+-					const mac = networks[i].maclist[j].toUpperCase();
+-					maclist[mac] = true;
+-				}
+-			}
+-
+-			for (let k = 0; k < networks[i].assoclist.length; k++) {
+-				const bss = networks[i].assoclist[k];
+-				const name = hosthints.getHostnameByMACAddr(bss.mac);
+-				const ipv4 = hosthints.getIPAddrByMACAddr(bss.mac);
+-				const ipv6 = hosthints.getIP6AddrByMACAddr(bss.mac);
+-
+-				let icon;
+-				const q = Math.min((bss.signal + 110) / 70 * 100, 100);
+-				if (q == 0)
+-					icon = L.resource('icons/signal-000-000.svg');
+-				else if (q < 25)
+-					icon = L.resource('icons/signal-000-025.svg');
+-				else if (q < 50)
+-					icon = L.resource('icons/signal-025-050.svg');
+-				else if (q < 75)
+-					icon = L.resource('icons/signal-050-075.svg');
+-				else
+-					icon = L.resource('icons/signal-075-100.svg');
+-
+-				let sig_title, sig_value;
+-
+-				if (bss.noise) {
+-					sig_value = '%d/%d\xa0%s'.format(bss.signal, bss.noise, _('dBm'));
+-					sig_title = '%s: %d %s / %s: %d %s / %s %d'.format(
+-						_('Signal'), bss.signal, _('dBm'),
+-						_('Noise'), bss.noise, _('dBm'),
+-						_('SNR'), bss.signal - bss.noise);
+-				}
+-				else {
+-					sig_value = '%d\xa0%s'.format(bss.signal, _('dBm'));
+-					sig_title = '%s: %d %s'.format(_('Signal'), bss.signal, _('dBm'));
+-				}
+-
+-				let hint;
+-
+-				if (name && ipv4 && ipv6)
+-					hint = '%h <span class="hide-xs">(%s, %s)</span>'.format(name, ipv4, ipv6);
+-				else if (name && (ipv4 || ipv6))
+-					hint = '%h <span class="hide-xs">(%s)</span>'.format(name, ipv4 || ipv6);
+-				else
+-					hint = name || ipv4 || ipv6 || '?';
+-
+-				const row = [
+-					E('span', {
+-						'class': 'ifacebadge',
+-						'title': networks[i].getI18n(),
+-						'data-ifname': networks[i].getIfname(),
+-						'data-ssid': networks[i].getActiveSSID()
+-					}, [
+-						E('img', { 'src': L.resource('icons/wifi.svg'), 'style': 'width:32px;height:32px' }),
+-						E('span', {}, [
+-							' ', networks[i].getShortName(),
+-							E('small', {}, [ ' (', networks[i].getIfname(), ')' ]),
+-							bss.security ? E('br') : null,
+-							bss.security ? E('small', [ `${bss.security.akm} · ${bss.security.pairwise_cipher}` +
+-								(bss.security.auth_alg == 'ft' ? ` · ${_('FT roam')}` : '') ]) : null
+-						].filter(Boolean))
+-					]),
+-					bss.mac,
+-					hint,
+-					E('span', {
+-						'class': 'ifacebadge',
+-						'title': sig_title,
+-						'data-signal': bss.signal,
+-						'data-noise': bss.noise
+-					}, [
+-						E('img', { 'src': icon }),
+-						E('span', {}, [
+-							' ', sig_value
+-						])
+-					]),
+-					E('span', {}, [
+-						E('span', this.wifirate(bss.rx)),
+-						E('br'),
+-						E('span', this.wifirate(bss.tx))
+-					])
+-				];
+-
+-				if (bss.vlan) {
+-					const desc = bss.vlan.getI18n();
+-					const vlan_network = bss.vlan.getNetwork();
+-					let vlan_zone;
+-
+-					if (vlan_network)
+-						for (let zone of zones)
+-							if (zone.getNetworks().includes(vlan_network))
+-								vlan_zone = zone;
+-
+-					row[0].insertBefore(
+-						E('div', {
+-							'class' : 'zonebadge',
+-							'title' : desc,
+-							'style' : firewall.getZoneColorStyle(vlan_zone)
+-						}, [ desc ]), row[0].firstChild);
+-				}
+-
+-				if (networks[i].isClientDisconnectSupported() && hasWritePermission) {
+-					if (assoclist.firstElementChild.childNodes.length < 6)
+-						assoclist.firstElementChild.appendChild(E('th', { 'class': 'th cbi-section-actions' }));
+-
+-					if (macfilter != null && macfilter != 'disable' && !maclist[bss.mac]) {
+-						row.push(new L.ui.ComboButton('button', {
+-								'addlist': macfilter == 'allow' ?  _('Add to Whitelist') : _('Add to Blacklist'),
+-								'disconnect': _('Disconnect')
+-							}, {
+-								'click': L.bind(this.handleDelClient, this, networks[i], bss.mac),
+-								'sort': [ 'disconnect', 'addlist' ],
+-								'classes': {
+-									'addlist': 'btn cbi-button cbi-button-remove',
+-									'disconnect': 'btn cbi-button cbi-button-remove'
+-								}
+-							}).render()
+-						)
+-					}
+-					else {
+-						row.push(E('button', {
+-							'class': 'cbi-button cbi-button-remove',
+-							'click': L.bind(this.handleDelClient, this, networks[i], bss.mac)
+-						}, [ _('Disconnect') ]));
+-					}
+-				}
+-				else {
+-					row.push('-');
+-				}
+-
+-				rows.push(row);
+-			}
+-		}
+-
+-		cbi_update_table(assoclist, rows, E('em', _('No information available')));
+-
+-		return E([
+-			table,
+-			hasReadPermission ? E('h3', _('Associated Stations')) : E([]),
+-			hasReadPermission ? assoclist : E([])
+-		]);
+-	}
+-});
+diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+index e9379ef..1149ee0 100644
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
+@@ -4,112 +4,410 @@
+ 'require poll';
+ 'require fs';
+ 'require network';
++'require uci';
+ 'require ui';
+ 
+-return view.extend({
+-	handleToggleSection: function(include, container, ev) {
+-		var btn = ev.currentTarget;
++/*
++ * Which parts of the overview are shown is kept in /etc/config/overview:
++ *
++ *   config overview 'main'
++ *           list hide 'system.temperature'     # one row of a box
++ *           list hide 'ports'                  # a whole box without rows
++ *
++ * Only what is hidden is stored, so everything new shows up by default.
++ * Like any other UCI edit the change is only staged ("Unsaved Changes" in the
++ * header); Save & Apply makes it permanent.
++ */
++var CONFIG = 'overview',
++    SECTION = 'main';
+ 
+-		include.hide = !include.hide;
++/*
++ * The boxes the settings dialog controls. `key` is the include's file name
++ * without its number (10_system.js -> system); the ids of `rows` are the
++ * data-row attributes the include puts on its rows. A box that is not listed
++ * here cannot be hidden.
++ */
++function getLayout() {
++	return [
++		{ key: 'system', rows: [
++			{ id: 'hostname',    label: _('Hostname') },
++			{ id: 'model',       label: _('Model') },
++			{ id: 'arch',        label: _('Architecture') },
++			{ id: 'platform',    label: _('Target Platform') },
++			{ id: 'firmware',    label: _('Firmware Version') },
++			{ id: 'kernel',      label: _('Kernel Version') },
++			{ id: 'time',        label: _('Local Time') },
++			{ id: 'uptime',      label: _('Uptime') },
++			{ id: 'cpu',         label: _('CPU usage') },
++			{ id: 'load',        label: _('Load Average') },
++			{ id: 'temperature', label: _('Temperature') },
++			{ id: 'ppe',         label: _('PPE flow table') },
++			{ id: 'version',     label: _('Build Version') }
++		] },
++		{ key: 'memory', rows: [
++			{ id: 'available', label: _('Total Available'), bar: true },
++			{ id: 'used',      label: _('Used'), bar: true },
++			{ id: 'buffered',  label: _('Buffered'), bar: true },
++			{ id: 'cached',    label: _('Cached'), bar: true }
++		] },
++		{ key: 'storage', rows: [
++			{ id: 'root', label: _('Disk space'), bar: true },
++			{ id: 'tmp',  label: _('Temp space'), bar: true },
++			{ id: 'mounts', label: _('Other mounts'), noplaceholder: true }
++		] },
++		{ key: 'ports' },
++		{ key: 'network', rows: [
++			{ id: 'info',        label: _('Network Information'), noplaceholder: true },
++			{ id: 'connections', label: _('Active Connections'), bar: true },
++			{ id: 'onlineusers', label: _('Online Users') },
++			{ id: 'upload',      label: _('Total upload bandwidth'), bar: true },
++			{ id: 'download',    label: _('Total download bandwidth'), bar: true }
++		] },
++		{ key: 'dhcp', rows: [
++			{ id: 'dhcp4title', label: _('DHCPv4 heading') },
++			{ id: 'dhcp4table', label: _('DHCPv4 table') },
++			{ id: 'dhcp6title', label: _('DHCPv6 heading') },
++			{ id: 'dhcp6table', label: _('DHCPv6 table') },
++			{ id: 'selfgentitle', label: _('Self-generated addresses heading') },
++			{ id: 'selfgentable', label: _('Self-generated addresses table') }
++		] }
++	];
++}
+ 
+-		btn.setAttribute('data-style', include.hide ? 'active' : 'inactive');
+-		btn.setAttribute('class', include.hide ? 'label notice' : 'label');
+-		btn.firstChild.data = include.hide ? _('Show') : _('Hide');
+-		btn.blur();
++// The names a box has in the hide list: "system.temperature" per row, or just "ports"
++function entryNames(entry) {
++	return entry.rows ? entry.rows.map(function(row) { return entry.key + '.' + row.id; }) : [ entry.key ];
++}
+ 
+-		container.style.display = include.hide ? 'none' : 'block';
++function setHidden(hidden, name, hide) {
++	if (hide)
++		hidden[name] = true;
++	else
++		delete hidden[name];
++}
+ 
+-		if (include.hide) {
+-			localStorage.setItem(include.id, 'hide');
+-		} else {
+-			dom.content(container,
+-				E('p', {}, E('em', { 'class': 'spinning' },
+-					[ _('Collecting data...') ])
+-				)
+-			);
++/*
++ * The dialog is LuCI's own modal, buttons and checkboxes. Its own styles are a
++ * narrower modal with wider side margins, a line between the boxes, bold box
++ * titles, the rows below them in two columns starting under the title text,
++ * and a dash for a half ticked checkbox (the theme has no style for it).
++ */
++var SETTINGS_CSS = [
++	'.modal.ov-modal { max-width: 650px; padding-left: 2em; padding-right: 2em }',
++	'.ov-box { padding: .6em 0; border-top: 1px solid var(--border-color-medium, #ddd) }',
++	'.ov-box:first-child { border-top: 0; padding-top: 0 }',
++	'.ov-head { display: flex; align-items: center; gap: .5em; font-weight: bold }',
++	'.ov-count { margin-left: auto; font-weight: normal }',
++	'.ov-rows { display: grid; grid-template-columns: 1fr 1fr; gap: .4em 1em; padding: .5em 0 0 calc(14px + .5em) }',
++	'.ov-row { display: flex; align-items: center; gap: .5em }',
++	'.ov-box input[type="checkbox"]:indeterminate::after { top: 6px; left: 2px; width: 10px; height: 2px; background: var(--fg-color, currentColor) }'
++].join('\n');
+ 
+-			localStorage.removeItem(include.id);
+-		}
+-	},
++// The Settings button sits on the right of the page title ("Status")
++var TITLE_CSS = [
++	'h2.ov-title { display: flex; align-items: center; justify-content: space-between; gap: 1em }',
++	'h2.ov-title .ov-open { flex: none; box-sizing: border-box; height: 36px; margin: 0; padding: 0 16px; font-size: 14px; line-height: 1 }'
++].join('\n');
+ 
+-	invokeIncludesLoad: function(includes, first_load) {
+-		var tasks = [], has_load = false;
++return view.extend({
++	/*
++	 * Every box is loaded and filled on its own, so the page shows each one as
++	 * soon as its data is in and a slow one (the PON temperature, say) holds
++	 * nothing else back. A hidden box is not loaded at all; the rows of a
++	 * visible box that are hidden are skipped by the box itself, which asks
++	 * `this.wants(row)`.
++	 */
++	/*
++	 * What a box shows until its data is in: its rows with a ? (an empty bar
++	 * where the row is a bar), so the page has its final height at once and
++	 * nothing below jumps when the boxes fill in. Only for boxes with a fixed
++	 * set of rows that are always there; the others appear when they are ready.
++	 */
++	renderPlaceholder: function(entry) {
++		var rows = (entry && entry.rows || []).filter(function(row) { return !row.noplaceholder; });
+ 
+-		for (var i = 0; i < includes.length; i++) {
+-			if (includes[i].hide && !first_load) {
+-				tasks.push(null);
+-				continue;
+-			}
++		if (!rows.length)
++			return null;
+ 
+-			if (typeof(includes[i].load) == 'function') {
+-				tasks.push(includes[i].load().catch(L.bind(function() {
+-					this.failed = true;
+-				}, includes[i])));
++		var table = E('table', { 'class': 'table' });
+ 
+-				has_load = true;
+-			}
+-			else {
+-				tasks.push(null);
+-			}
+-		}
++		rows.forEach(function(row) {
++			table.appendChild(E('tr', { 'class': 'tr', 'data-row': row.id }, [
++				E('td', { 'class': 'td left', 'width': '33%' }, [ row.label ]),
++				E('td', { 'class': 'td left' }, [
++					row.bar ? E('div', { 'class': 'cbi-progressbar', 'title': '?' }, E('div', { 'style': 'width:0' })) : '?'
++				])
++			]));
++		});
+ 
+-		return has_load ? Promise.all(tasks) : Promise.resolve(null);
++		return table;
+ 	},
+ 
+-	poll_status: function(includes, containers, first_load) {
+-		return network.flushCache().then(L.bind(
+-			this.invokeIncludesLoad, this, includes, first_load
+-		)).then(function(results) {
+-			for (var i = 0; i < includes.length; i++) {
+-				var content = null;
++	poll_include: function(i) {
++		var inc = this.includes[i];
+ 
+-				if (includes[i].hide && !first_load)
+-					continue;
++		if (inc.hide)
++			return Promise.resolve();
+ 
+-				if (includes[i].failed)
+-					continue;
++		var load = (typeof(inc.load) == 'function') ? inc.load() : Promise.resolve(null);
+ 
+-				if (typeof(includes[i].render) == 'function')
+-					content = includes[i].render(results ? results[i] : null);
+-				else if (includes[i].content != null)
+-					content = includes[i].content;
++		return load.then(L.bind(function(data) {
++			var content = null;
+ 
+-				if (typeof (includes[i].oneshot) == 'function') {
+-					includes[i].oneshot(results ? results[i] : null);
+-					includes[i].oneshot = null;
+-				}
++			if (typeof(inc.render) == 'function')
++				content = inc.render(data);
++			else if (inc.content != null)
++				content = inc.content;
+ 
+-				if (content != null) {
+-					containers[i].parentNode.style.display = '';
+-					containers[i].parentNode.classList.add('fade-in');
++			if (typeof(inc.oneshot) == 'function') {
++				inc.oneshot(data);
++				inc.oneshot = null;
++			}
+ 
+-					if (!includes[i].hide)
+-						dom.content(containers[i], content);
+-				}
++			if (content != null) {
++				// a box that is already on the page (the placeholder) must not fade in again
++				if (!inc.hasContent)
++					this.containers[i].parentNode.classList.add('fade-in');
++
++				inc.hasContent = true;
++				inc.placeholder = false;
++				dom.content(this.containers[i], content);
++			}
++			else if (inc.placeholder) {
++				// nothing to show (no DHCP server, say): the box goes away again
++				inc.hasContent = false;
++				inc.placeholder = false;
++				dom.content(this.containers[i], '');
+ 			}
+ 
++			this.applyVisibility(false);
++
+ 			var ssi = document.querySelector('div.includes');
+ 			if (ssi) {
+ 				ssi.style.display = '';
+ 				ssi.classList.add('fade-in');
+ 			}
++
++			// A box that could not measure something yet (a rate needs two samples) asks to be loaded again
++			if (inc.refreshAfter) {
++				window.setTimeout(L.bind(this.poll_include, this, i), inc.refreshAfter);
++				inc.refreshAfter = null;
++			}
++		}, this), function() {
++			// A box whose data cannot be loaded stays as it was. That is how a box
++			// says it is not there (DSL without a modem rejects with nothing), so it
++			// is not an error.
++		}).catch(function(err) {
++			// A box that breaks while it is drawn must not stop the others
++			console.error(err);
+ 		});
+ 	},
+ 
++	poll_status: function() {
++		return network.flushCache().then(L.bind(function() {
++			return Promise.all(this.includes.map(function(inc, i) {
++				return this.poll_include(i);
++			}, this));
++		}, this)).then(L.bind(function() {
++			this.lastPoll = Date.now();
++		}, this));
++	},
++
+ 	load: function() {
+-		return L.resolveDefault(fs.list('/www' + L.resource('view/status/include')), []).then(function(entries) {
+-			return Promise.all(entries.filter(function(e) {
+-				return (e.type == 'file' && e.name.match(/\.js$/));
+-			}).map(function(e) {
+-				return 'view.status.include.' + e.name.replace(/\.js$/, '');
+-			}).sort().map(function(n) {
+-				return L.require(n);
+-			}));
++		return Promise.all([
++			L.resolveDefault(fs.list('/www' + L.resource('view/status/include')), []).then(function(entries) {
++				return Promise.all(entries.filter(function(e) {
++					return (e.type == 'file' && e.name.match(/\.js$/));
++				}).map(function(e) {
++					return e.name.replace(/\.js$/, '');
++				}).sort().map(function(n) {
++					return L.require('view.status.include.' + n).then(function(inc) {
++						inc.statusKey = n.replace(/^\d+_/, '');
++						return inc;
++					});
++				}));
++			}),
++			L.resolveDefault(uci.load(CONFIG), null)
++		]);
++	},
++
++	// A box is hidden when it is switched off, or when every row of it is
++	isBoxHidden: function(entry) {
++		return entryNames(entry).every(function(name) { return this.hidden[name]; }, this);
++	},
++
++	getEntry: function(key) {
++		return this.layout.filter(function(e) { return e.key == key; })[0];
++	},
++
++	// Apply the hidden set to the page; with `poll` what was just switched on is loaded right away
++	applyVisibility: function(poll) {
++		this.includes.forEach(function(inc, i) {
++			var entry = this.getEntry(inc.statusKey),
++			    hide = entry ? this.isBoxHidden(entry) : false;
++
++			this.containers[i].querySelectorAll('[data-row]').forEach(function(el) {
++				el.style.display = this.hidden[inc.statusKey + '.' + el.getAttribute('data-row')] ? 'none' : '';
++			}, this);
++
++			inc.hide = hide;
++			this.containers[i].parentNode.style.display = (inc.hasContent && !hide) ? '' : 'none';
++		}, this);
++
++		if (poll)
++			this.poll_status();
++	},
++
++	// Stage the hide list as a UCI change, in the order of the dialog
++	saveHidden: function() {
++		var hide = [];
++
++		this.layout.forEach(function(entry) {
++			entryNames(entry).forEach(function(name) {
++				if (this.hidden[name])
++					hide.push(name);
++			}, this);
++		}, this);
++
++		if (!uci.get(CONFIG, SECTION))
++			uci.add(CONFIG, 'overview', SECTION);
++
++		if (hide.length)
++			uci.set(CONFIG, SECTION, 'hide', hide);
++		else
++			uci.unset(CONFIG, SECTION, 'hide');
++
++		// Stage the change and refresh the "Unsaved Changes" indicator of the header
++		return uci.save().then(L.bind(ui.changes.init, ui.changes)).catch(function(err) {
++			ui.addNotification(null, E('p', _('Unable to stage the display settings: %s').format(err.message || err)));
+ 		});
+ 	},
+ 
+-	render: function(includes) {
+-		var rv = E([]), containers = [];
++	// One box of the dialog: a bold title with a checkbox showing all / some / none
++	// of its rows, then the rows below it. It edits `draft` (the hide list as an
++	// object), not the page.
++	renderSettingsBox: function(entry, draft) {
++		var names = entryNames(entry),
++		    head = E('input', { 'type': 'checkbox' }),
++		    count = E('span', { 'class': 'ov-count' }),
++		    inputs = {};
++
++		var refresh = function() {
++			var shown = names.filter(function(name) { return !draft[name]; }).length;
++
++			head.checked = (shown == names.length);
++			head.indeterminate = (shown > 0 && shown < names.length);
++			count.textContent = '%d / %d'.format(shown, names.length);
++
++			names.forEach(function(name) {
++				if (inputs[name])
++					inputs[name].checked = !draft[name];
++			});
++		};
++
++		// A click turns a partly ticked box fully on, a fully ticked one off
++		head.addEventListener('change', function() {
++			names.forEach(function(name) { setHidden(draft, name, !head.checked); });
++			refresh();
++		});
++
++		var rows = (entry.rows || []).map(function(row) {
++			var name = entry.key + '.' + row.id,
++			    input = inputs[name] = E('input', { 'type': 'checkbox' });
++
++			input.addEventListener('change', function() {
++				setHidden(draft, name, !input.checked);
++				refresh();
++			});
++
++			return E('label', { 'class': 'ov-row' }, [ input, row.label ]);
++		});
++
++		refresh();
++
++		return E('div', { 'class': 'ov-box' }, [
++			E('label', { 'class': 'ov-head' }, [ head, entry.title, entry.rows ? count : '' ]),
++			entry.rows ? E('div', { 'class': 'ov-rows' }, rows) : ''
++		]);
++	},
++
++	// Dismiss (or Esc) throws the changes away; Save shows them on the page and stages them
++	handleOpenSettings: function() {
++		var self = this,
++		    draft = Object.assign({}, this.hidden);
++
++		// the boxes this device has, in the order of the layout
++		var boxes = this.layout.filter(function(entry) {
++			return entry.title;
++		}).map(function(entry) {
++			return this.renderSettingsBox(entry, draft);
++		}, this);
++
++		ui.showModal(_('Overview display settings'), [
++			E('style', {}, SETTINGS_CSS),
++			E('div', { 'class': 'ov-settings' }, boxes),
++			// LuCI closes a modal on Esc by clicking the first button of its button row
++			E('div', { 'class': 'button-row' }, [
++				E('button', {
++					'class': 'btn',
++					'click': ui.hideModal
++				}, [ _('Dismiss') ]), ' ',
++				E('button', {
++					'class': 'btn cbi-button-positive important',
++					'click': function() {
++						// something that was hidden is shown now: it has no data yet
++						var shown = Object.keys(self.hidden).some(function(name) { return !draft[name]; });
++
++						self.hidden = draft;
++						self.applyVisibility(shown);
++						self.saveHidden();
++						ui.hideModal();
++					}
++				}, [ _('Save') ])
++			])
++		], 'ov-modal');
++	},
++
++	/*
++	 * "Settings" is a button on the right of the page title ("Status"), which the
++	 * template prints above the view. The header indicators are small and stack
++	 * up on a phone, so it does not go there. Without that title it returns a
++	 * button to put on top of the page.
++	 */
++	placeSettingsButton: function() {
++		var button = E('button', {
++			'class': 'cbi-button cbi-button-positive ov-open',
++			'click': L.bind(this.handleOpenSettings, this)
++		}, [ _('Settings') ]);
++
++		var title = document.querySelector('h2[name="content"]');
++
++		if (!title)
++			return E('div', { 'class': 'right' }, button);
++
++		title.classList.add('ov-title');
++		title.appendChild(E('style', {}, TITLE_CSS));
++		title.appendChild(button);
++
++		return null;
++	},
++
++	render: function(data) {
++		var includes = data[0], rv = E([]), containers = [];
++
++		this.layout = getLayout();
++		this.includes = includes;
++		this.containers = containers;
++		this.hidden = {};
++
++		L.toArray(uci.get(CONFIG, SECTION, 'hide')).forEach(function(name) {
++			this.hidden[name] = true;
++		}, this);
++
++		var fallback = L.hasViewPermission() ? this.placeSettingsButton() : null;
++
++		if (fallback)
++			rv.appendChild(fallback);
+ 
+ 		for (var i = 0; i < includes.length; i++) {
+ 			var title = null;
+@@ -122,38 +420,48 @@ return view.extend({
+ 						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
+ 					});
+ 
+-			includes[i].id = title;
+-			includes[i].hide = localStorage.getItem(includes[i].id) == 'hide';
++			var entry = this.getEntry(includes[i].statusKey);
++
++			if (entry)
++				entry.title = title || '-';
++
++			includes[i].hide = entry ? this.isBoxHidden(entry) : false;
++			includes[i].hasContent = false;
++			includes[i].placeholder = false;
++			includes[i].wants = L.bind(function(key, row) {
++				return !this.hidden[key + '.' + row];
++			}, this, includes[i].statusKey);
+ 
+ 			var container = E('div');
+ 
+ 			rv.appendChild(E('div', { 'class': 'cbi-section', 'style': 'display: none' }, [
+-				E('div', { 'class': 'cbi-title' },[
+-					E('h3', { 'style': 'display: flex; justify-content: space-between' }, [
+-						title || '-',
+-						E('span', {
+-							'class': includes[i].hide ? 'label notice' : 'label',
+-							'role': 'button',
+-							'style': 'display: flex; align-items: center; justify-content: center; min-width: 4em',
+-							'data-style': includes[i].hide ? 'active' : 'inactive',
+-							'data-indicator': 'poll-status',
+-							'data-clickable': 'true',
+-							'click': ui.createHandlerFn(this, 'handleToggleSection',
+-										    includes[i], container)
+-						}, [ _(includes[i].hide ? 'Show' : 'Hide') ])
+-					]),
+-				]),
++				E('div', { 'class': 'cbi-title' }, E('h3', {}, title || '-')),
+ 				container
+ 			]));
+ 
+ 			containers.push(container);
++
++			var placeholder = this.renderPlaceholder(entry);
++
++			if (placeholder) {
++				dom.content(container, placeholder);
++				includes[i].hasContent = true;
++				includes[i].placeholder = true;
++			}
+ 		}
+ 
+-		return this.poll_status(includes, containers, true).then(L.bind(function() {
+-			return poll.add(L.bind(this.poll_status, this, includes, containers))
+-		}, this)).then(function() {
+-			return rv;
+-		});
++		this.applyVisibility(false);
++
++		// The page is shown now and the boxes fill in as their data arrives. Polling
++		// starts after the first load; the poll runs once as it starts, which the
++		// time check turns into a no-op.
++		this.poll_status().finally(L.bind(function() {
++			poll.add(L.bind(function() {
++				return (Date.now() - this.lastPoll < 2000) ? null : this.poll_status();
++			}, this));
++		}, this));
++
++		return rv;
+ 	},
+ 
+ 	handleSaveApply: null,
+diff --git a/modules/luci-mod-status/root/etc/config/device_aliases b/modules/luci-mod-status/root/etc/config/device_aliases
+new file mode 100644
+index 0000000..cb985f1
+--- /dev/null
++++ b/modules/luci-mod-status/root/etc/config/device_aliases
+@@ -0,0 +1,2 @@
++config settings 'global'
++	option schema_version '1'
+diff --git a/modules/luci-mod-status/root/etc/config/overview b/modules/luci-mod-status/root/etc/config/overview
+new file mode 100644
+index 0000000..1538a5b
+--- /dev/null
++++ b/modules/luci-mod-status/root/etc/config/overview
+@@ -0,0 +1 @@
++config overview 'main'
+diff --git a/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-device-aliases b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-device-aliases
+new file mode 100644
+index 0000000..82fc281
+--- /dev/null
++++ b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-device-aliases
+@@ -0,0 +1 @@
++/etc/config/device_aliases
+diff --git a/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
+new file mode 100644
+index 0000000..d0d5454
+--- /dev/null
++++ b/modules/luci-mod-status/root/lib/upgrade/keep.d/luci-overview
+@@ -0,0 +1 @@
++/etc/config/overview
+diff --git a/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
+new file mode 100755
+index 0000000..7979bc8
+--- /dev/null
++++ b/modules/luci-mod-status/root/usr/libexec/luci-ppe-summary
+@@ -0,0 +1,31 @@
++#!/bin/sh
++# Summarise the Airoha PPE flow table as "PPE0: bound/total, PPE1: ..., DRAM: ...".
++# Prints nothing when the table is not available (no PPE, debugfs not mounted).
++entries=/sys/kernel/debug/ppe/entries
++
++[ -r "$entries" ] || exit 0
++
++awk '
++	function hex(s,   i, n) {
++		n = 0
++		s = tolower(s)
++		for (i = 1; i <= length(s); i++)
++			n = n * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1
++		return n
++	}
++	function seg(name, e) {
++		return sprintf("%s: %d/%d", name, b[e], t[e])
++	}
++	# Lines are "<hex index> <state> <type> ...", indexes below 8192 belong to
++	# PPE0, below 16384 to PPE1 and the rest to the shared DRAM table.
++	/^[0-9a-fA-F]+ / && ($3 == "IPv4" || $3 == "IPv6") {
++		i = hex($1)
++		e = (i < 8192) ? 0 : (i < 16384) ? 1 : 2
++		t[e]++
++		if ($2 == "BND") b[e]++
++	}
++	END {
++		printf("%s, %s", seg("PPE0", 0), seg("PPE1", 1))
++		if (t[2]) printf(", %s", seg("DRAM", 2))
++	}
++' "$entries" 2>/dev/null
+diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+index 2e4850f..6737a1a 100644
+--- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
++++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
+@@ -2,20 +2,35 @@
+ 	"luci-mod-status-index": {
+ 		"description": "Grant access to main status display",
+ 		"read": {
++			"uci": [ "device_aliases", "overview", "pon" ],
+ 			"file": {
+ 				"/etc/board.json": [ "read" ],
++				"/etc/openwrt_release": [ "read" ],
++				"/proc/cpuinfo": [ "read" ],
++				"/proc/stat": [ "read" ],
++				"/sys/class/thermal/thermal_zone*/type": [ "read" ],
++				"/sys/class/thermal/thermal_zone*/temp": [ "read" ],
++				"/sys/devices/virtual/thermal/thermal_zone*/type": [ "read" ],
++				"/sys/devices/virtual/thermal/thermal_zone*/temp": [ "read" ],
++				"/usr/sbin/ponctl --device * status --json": [ "exec" ],
++				"/usr/libexec/luci-ppe-summary": [ "exec" ],
+ 				"/proc/sys/net/netfilter/nf_conntrack_count": [ "read" ],
+ 				"/proc/sys/net/netfilter/nf_conntrack_max": [ "read" ],
++				"/sys/class/net/*/statistics/rx_bytes": [ "read" ],
++				"/sys/class/net/*/statistics/tx_bytes": [ "read" ],
++				"/sys/devices/*/net/*/statistics/rx_bytes": [ "read" ],
++				"/sys/devices/*/net/*/statistics/tx_bytes": [ "read" ],
+ 				"/www/luci-static/resources/view/status/include": [ "list" ]
+ 			},
+ 			"ubus": {
+-				"luci": [ "getVersion", "getUnixtime", "getOdhcp6cStats" ],
++				"cgi-io": [ "exec" ],
++				"luci": [ "getVersion", "getUnixtime", "getOdhcp6cStats", "getOnlineUsers" ],
+ 				"file": [ "list", "read" ],
+ 				"system": [ "board", "info" ]
+ 			}
+ 		},
+ 		"write": {
+-			"uci": [ "dhcp" ]
++			"uci": [ "dhcp", "device_aliases", "overview" ]
+ 		}
+ 	},
+ 
+@@ -44,15 +59,6 @@
+ 		}
+ 	},
+ 
+-	"luci-mod-status-index-dsl": {
+-		"description": "Grant access to DSL status display",
+-		"read": {
+-			"ubus": {
+-				"dsl": [ "metrics" ]
+-			}
+-		}
+-	},
+-
+ 	"luci-mod-status-index-ports": {
+ 		"description": "Grant access to port status display",
+ 		"read": {
+@@ -60,20 +66,5 @@
+ 				"luci": [ "getBuiltinEthernetPorts" ]
+ 			}
+ 		}
+-	},
+-
+-	"luci-mod-status-index-wifi": {
+-		"description": "Grant access to wireless status display",
+-		"read": {
+-			"ubus": {
+-				"hostapd.*": [ "get_clients" ],
+-				"iwinfo": [ "assoclist" ]
+-			}
+-		},
+-		"write": {
+-			"ubus": {
+-				"hostapd.*": [ "del_client", "wps_start", "wps_cancel", "wps_status" ]
+-			}
+-		}
+ 	}
+ }

@@ -52,17 +52,19 @@ make download -j$(nproc) && make -j$(nproc)
 
 - **xPON**：移植自 PonWrt 的内核补丁，加上 `pon_drivers` / `pon_userspace` 两个 feed。`airoha-pond` 依赖 `ip-tiny` 而不是 `ip-full`（它只执行 `ip link set up/down`）。
 - **Rust 工具链**（`airoha-ponctl` 和 `airoha-pond` 需要）使用 Rust CI 的预编译 LLVM，不自己编译 LLVM，因为那是最耗时的部分（`feed-patches/packages`）。Rust 的 CI 会删除旧的 LLVM 构建，这也是 OpenWrt 关掉它的原因；`scripts/fetch-rust-llvm.sh` 在源码下载完之后立即获取这个文件，文件没了就在几分钟内失败。到那时去掉这个 feed 补丁和这个脚本，改回从源码编译 LLVM。
-- **全锥形 NAT**（Fullcone）来自 [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone)，对每个开启了 masquerade 的区域生效（`defaults.fullcone`、区域的 `fullcone`、可选的 `fullcone_proto`）。它会修改 `nf_nat_core`，请在设备上连同 PPE 卸载一起验证。防火墙页面也有对应的选项（全局开关、按区域开关、协议；含中文），来自 `feed-patches/luci/0005`。
+- **全锥形 NAT**（Fullcone）来自 [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone)，对每个开启了 masquerade 的区域生效（`defaults.fullcone`、区域的 `fullcone`、可选的 `fullcone_proto`）。它会修改 `nf_nat_core`，请在设备上连同 PPE 卸载一起验证。防火墙页面也有对应的选项（全局开关、按区域开关、协议；含中文），来自 `feed-patches/luci/0003`。
 - **连接数上限** `nf_conntrack_max=65536`（512 MB 内存下自动大小约为 16k）。
 - **看门狗超时** procd 使用 24 秒（默认 30 秒）。Airoha 看门狗最大只到 28 秒，所以 30 秒会被拒绝（`WDT failed to set timeout 30s`），procd 再回退到驱动的 24 秒；现在直接请求 24 秒。
 - **启动日志清理**：overlayfs 不再自动使用 xino（下层 squashfs 没有 UUID，每次开机都会提示 `null uuid detected`，实际行为不变）；`gpio-button-hotplug` 声明为树内模块（不再打 `loading out-of-tree module taints kernel`）。
-- **首页显示设置**（`feed-patches/luci/0006`）：页面标题「状态」右侧有一个绿色的「设置」按钮（不放在页头，因为手机上页头的小标签太小又会竖着叠起来），点开选择首页显示什么：系统、内存、存储的每一行，端口状态整个面板，网络面板的「网络信息」（IPv4/IPv6 上游两张卡片）和「活动连接」「在线用户」「总上传带宽」「总下载带宽」各自独立，DHCP 租约的 DHCPv4 标题、DHCPv4 表格、DHCPv6 标题、DHCPv6 表格、自生成 IPv6 地址（RFC 9686）的标题和表格各自独立（旧版本里的 `network`、`dhcp.dhcp4`、`dhcp.dhcp6` 隐藏项不再生效）。面板的组头勾选框按细项状态显示全选、半选或空。在弹窗里点「保存」后，先暂存为“未保存的配置”，再“保存并应用”才永久生效；点「关闭」或按 Esc 则放弃这次修改。设置保存在 `/etc/config/overview`（刷机升级时保留），只记录被隐藏的项，所以以后新增的行默认显示。
+- **首页显示设置**（`feed-patches/luci/0004`）：页面标题「状态」右侧有一个绿色的「设置」按钮（不放在页头，因为手机上页头的小标签太小又会竖着叠起来），点开选择首页显示什么：系统、内存、存储的每一行，端口状态整个面板，网络面板的「网络信息」（IPv4/IPv6 上游两张卡片）和「活动连接」「在线用户」「总上传带宽」「总下载带宽」各自独立，DHCP 租约的 DHCPv4 标题、DHCPv4 表格、DHCPv6 标题、DHCPv6 表格、自生成 IPv6 地址（RFC 9686）的标题和表格各自独立（旧版本里的 `network`、`dhcp.dhcp4`、`dhcp.dhcp6` 隐藏项不再生效）。面板的组头勾选框按细项状态显示全选、半选或空。在弹窗里点「保存」后，先暂存为“未保存的配置”，再“保存并应用”才永久生效；点「关闭」或按 Esc 则放弃这次修改。设置保存在 `/etc/config/overview`（刷机升级时保留），只记录被隐藏的项，所以以后新增的行默认显示。
 - **状态页**（`feed-patches/luci`）：
   - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在 `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
-  - 系统面板：*温度*（`CPU: x °C, PON: y °C`）和带核数的*架构*（`ARMv8 Processor rev 4 x 4`），来自 `feed-patches/luci/0002`。读不到的值不显示。
-  - 系统面板的*编译版本*（`r24-20261202-26763f9`，与 release 标签一致），排在 *温度* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
-  - DHCPv4 租约表去掉了 DUID 和 IAID 两列（`feed-patches/luci/0008`）；DHCPv6 租约表保持不变。“预留 IP”按租约数据匹配，不受影响。
-  - 网络面板的表格在「活动连接」下面多了三行（`feed-patches/luci/0006`，来自 zWRT）：*在线用户*（`br-lan` 上已解析的 ARP 条目数，新增的 rpcd 方法 `luci.getOnlineUsers`）、*总上传带宽* 和 *总下载带宽*（WAN 物理设备的实时速率：顺着 PPPoE 和 VLAN 往下找，`pppoe-wan` 在 `pon0.10` 上就统计 `pon0`；进度条的容量取链路速度，设备不上报时按 10 Gbps 算）。速率读 `/sys/class/net/<设备>/statistics` 的两次采样，上一次轮询是第一个样本，首次加载等 0.5 秒，间隔不足 2 秒时沿用上一次的值，计数器回退时这一轮显示 `?`。三行可以在首页「设置」里分别隐藏。
+  - 系统面板：*CPU 使用率*（读 `/proc/stat` 两次采样算所有核心合计的忙碌占比，在「平均负载」上面；上一次轮询是第一个样本，首次加载没有读数，显示 `?`，约 0.6 秒后自动再取一次；读不到显示 `?`，设置里可以隐藏）、*温度*（`CPU: x °C, PON: y °C`）和带核数的*架构*（`ARMv8 Processor rev 4 x 4`），和 *PPE 流表*（`PPE0: 已绑定/总数, PPE1: 已绑定/总数[, DRAM: ...]`，由 `/usr/libexec/luci-ppe-summary` 读 `/sys/kernel/debug/ppe/entries`，内核遍历流表要约 0.2 秒，所以最多每 15 秒读一次，其间的轮询沿用上次的值），来自 `feed-patches/luci/0004`。读不到的值不显示。
+  - 系统面板的*编译版本*（`r24-20261202-26763f9`，与 release 标签一致），排在 *PPE 流表* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
+  - DHCPv4 租约表去掉了 DUID 和 IAID 两列（`feed-patches/luci/0004`）；DHCPv6 租约表保持不变。“预留 IP”按租约数据匹配，不受影响。
+  - 网络面板的表格在「活动连接」下面多了三行（`feed-patches/luci/0004`，来自 zWRT）：*在线用户*（`br-lan` 上已解析的 ARP 条目数，新增的 rpcd 方法 `luci.getOnlineUsers`）、*总上传带宽* 和 *总下载带宽*（WAN 物理设备的实时速率：顺着 PPPoE 和 VLAN 往下找，`pppoe-wan` 在 `pon0.10` 上就统计 `pon0`；进度条的容量取链路速度，设备不上报时按 10 Gbps 算）。速率读 `/sys/class/net/<设备>/statistics` 的两次采样，上一次轮询是第一个样本，首次加载没有速率（显示 `?`），约 0.6 秒后自动再取一次，间隔不足 0.5 秒时沿用上一次的值，计数器回退时这一轮显示 `?`。三行可以在首页「设置」里分别隐藏。
+  - 加载速度（`feed-patches/luci/0004`）：页面不再等所有面板都取完数据才显示，每个面板各自取数、各自填入，数据到之前，系统、内存、存储、网络四个面板先显示各行的 `?`（进度条行显示空进度条），页面高度基本固定，不会因为面板陆续出现而跳动，慢的（如执行 `ponctl` 读 PON 温度）不会拖住其他面板；首页「设置」里隐藏的项不再请求数据——主机名、型号、内核版本、架构、LuCI 版本、核数、编译版本、连接数上限这些页面打开期间不会变的值只读一次，系统、内存、存储三个面板每次轮询共用一次 `system info` 请求；整个面板隐藏就完全不加载，隐藏的行（CPU 使用率、温度、PPE 流表、核数、编译版本、本地时间、网络信息、活动连接、在线用户、两个带宽行、存储各行）跳过各自的请求，重新打开时立即加载（DHCP 面板只能整体跳过）。
+  - 首页去掉了 DSL 和无线两个面板（`feed-patches/luci/0004` 删除 `50_dsl.js`、`60_wifi.js` 及它们的权限组）：这台设备两者都没有，它们每次轮询还要多发请求。要启用无线时，把 `feed-patches/luci/0001` 去掉的依赖和这两个文件一起加回来。
   - 去掉了“系统 > 插件”和“网络 > 网络诊断”两个菜单。
 - **首次启动默认值**（`99-custom-defaults`，一个脚本；改里面的值就能调整；恢复出厂设置后会再次运行，保留配置的 sysupgrade 不会）：
   - WAN：PON 口上的 VLAN 10 PPPoE 拨号（`pon0.10`），没有 `wan6`；PPPoE 账号密码到设备上自己填（LuCI → 网络 → 接口 → wan）
@@ -78,8 +80,8 @@ make download -j$(nproc) && make -j$(nproc)
 
 - 原厂分区布局的 `nokia_xg-040g-md` 配置（没有 PON 校准单元），以及 PonWrt 的 `md-ubi-usb-sfp` 变体（把 USB 3.0 SerDes 用作第 5 个 2.5G 口）。
 - 来自 PonWrt 的：`980-revert-fraglist-gro-by-default`、`999-mt7530-trap-frames-to-conduit`（与 PON 无关）以及去掉 `linux,usable-memory-range`。
-- 来自 openwrt-sonic-fullcone 的：fw3 和 iptables 补丁（它的 LuCI 补丁有使用，见 `feed-patches/luci/0005`）。
-- **无线相关依赖**（`libiwinfo`、`rpcd-mod-iwinfo`，以及只用于生成 Wi-Fi 二维码的 `luci-lib-uqr`）：这台设备没有无线，所以 luci 的状态页和网络页不再依赖它们。要启用无线时，在 `feed-patches/luci/0003` 里把依赖加回去。
+- 来自 openwrt-sonic-fullcone 的：fw3 和 iptables 补丁（它的 LuCI 补丁有使用，见 `feed-patches/luci/0003`）。
+- **无线相关依赖**（`libiwinfo`、`rpcd-mod-iwinfo`，以及只用于生成 Wi-Fi 二维码的 `luci-lib-uqr`）：这台设备没有无线，所以 luci 的状态页和网络页不再依赖它们。要启用无线时，在 `feed-patches/luci/0001` 里把依赖加回去。
 - **USB 驱动**（usb-core、xhci、usb3、存储、文件系统、端口指示灯）。这个口只供电：`kmod-regulator-userspace-consumer` 保留，因为它让 5 V 电源保持开启；没有它，内核会在开机后不久把没人使用的稳压器关掉。
 - **内核**：符号表（`KALLSYMS`，解压后约 1 MB，所以 oops 回溯里只有原始地址；要调试崩溃时再打开）、`KERNEL_WERROR`、MPTCP、SRv6、io_uring、AIO、swap、core dump、fanotify、cgroups、net/user/time 命名空间、mqueue 以及组播路由（没有 IPTV）。`procd-ujail` 保留，它只需要 base、UTS、IPC 和 PID 命名空间。
 - **`airoha_fan` 开机脚本**：它只设置 Gemtek W1700K / XR1710G 上 nct7802 风扇控制器的转速曲线，这台设备没有风扇，脚本什么也不做（`patches/0010`）。
