@@ -18,11 +18,6 @@ Editable DHCPv4 hostnames
  Based on 1018ji/build-ponwrt-xg-040g-md patches/feeds/luci/100-...
 
 System box
- - CPU usage, above Load Average: the busy share of all cores in percent, from
-   two /proc/stat samples. The previous poll of the page is the first sample;
-   the first load has none, shows ? and the box is loaded again 0.6s later, so
-   nothing waits for it. Samples closer than 0.5s keep the last value, one older
-   than 30s is not used. Shown as ? when /proc/stat cannot be read.
  - Temperature: "CPU: x °C, PON: y °C". CPU is the cpu-thermal zone in
    /sys/class/thermal; PON is `ponctl --device <pon.@xpon[0].device> status
    --json` (frontend.temperature_celsius). A value that cannot be read is
@@ -101,7 +96,7 @@ Loading
 
  What the settings hide is not fetched. A hidden box is not loaded at all,
  and a box asks this.wants(row) so a hidden row skips its own requests:
- Temperature (ponctl, thermal zones), PPE flow table, Architecture core count, CPU usage, Build Version,
+ Temperature (ponctl, thermal zones), PPE flow table, Architecture core count, Build Version,
  Local Time, the Network info cards, Active Connections, Online Users and the
  two bandwidth rows. Switching something on in the dialog loads it right
  away. What cannot change while the page is open is read once: the board (hostname,
@@ -120,7 +115,7 @@ Loading
  not repeated.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index c7f4577..c1144fd 100644
+index c7f4577..436e4c6 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
 @@ -1021,6 +1021,49 @@ msgstr "活动"
@@ -173,19 +168,7 @@ index c7f4577..c1144fd 100644
  #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dhcp.js:48
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js:127
  msgid "Active DHCPv4 Leases"
-@@ -2245,6 +2288,11 @@ msgstr "CNAME 或 fqdn"
- msgid "CPU usage (%)"
- msgstr "CPU 使用率（%）"
- 
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-+msgid "CPU usage"
-+msgstr "CPU 使用率"
-+
- #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dns.js:196
- msgid "Cache"
- msgstr "缓存"
-@@ -16579,3 +16627,151 @@ msgstr "…"
+@@ -16579,3 +16622,151 @@ msgstr "…"
  #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
  msgid "… and %d more."
  msgstr "… 及另外 %d 个。"
@@ -943,7 +926,7 @@ index 0000000..942f0ff
 +	}
 +});
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-index 3a2d2f1..a2899ef 100644
+index 3a2d2f1..33646fe 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 @@ -3,6 +3,7 @@
@@ -954,7 +937,7 @@ index 3a2d2f1..a2899ef 100644
  
  var callGetUnixtime = rpc.declare({
  	object: 'luci',
-@@ -20,21 +21,186 @@ var callSystemBoard = rpc.declare({
+@@ -20,21 +21,130 @@ var callSystemBoard = rpc.declare({
  	method: 'board'
  });
  
@@ -1041,53 +1024,6 @@ index 3a2d2f1..a2899ef 100644
 +	});
 +}
 +
-+// CPU usage: the busy share of all cores in percent, from two /proc/stat
-+// samples. The page polls, so the previous poll is the first sample; the first
-+// load has none, shows ? and the box is loaded again a little later.
-+var CPU_SAMPLE_MIN_GAP = 500,    // closer samples read far too high or too low
-+    CPU_SAMPLE_MAX_AGE = 30000;  // an older one is the average over too long a time
-+
-+var lastCpuSample = null, lastCpuUsage = null, cpuNeedsSecondSample = false;
-+
-+function readCpuUsage() {
-+	return L.resolveDefault(fs.read('/proc/stat'), '').then(function(text) {
-+		var m = String(text).match(/^cpu\s+(.*)$/m),
-+		    v = m ? m[1].trim().split(/\s+/).slice(0, 8).map(Number) : [];
-+
-+		// user nice system idle iowait irq softirq steal
-+		if (v.length < 5 || v.some(isNaN))
-+			return null;
-+
-+		var now = {
-+			time: Date.now(),
-+			total: v.reduce(function(a, b) { return a + b; }, 0),
-+			idle: v[3] + v[4]
-+		};
-+
-+		var prev = lastCpuSample;
-+
-+		if (prev && now.time - prev.time > CPU_SAMPLE_MAX_AGE)
-+			prev = null;
-+
-+		if (prev && now.time - prev.time < CPU_SAMPLE_MIN_GAP)
-+			return lastCpuUsage;
-+
-+		lastCpuSample = now;
-+
-+		if (prev) {
-+			var total = now.total - prev.total;
-+
-+			lastCpuUsage = (total > 0) ? 100 * (1 - (now.idle - prev.idle) / total) : null;
-+			return lastCpuUsage;
-+		}
-+
-+		cpuNeedsSecondSample = true;
-+		lastCpuUsage = null;
-+
-+		return null;
-+	});
-+}
-+
 +// "PPE0: bound/total, PPE1: bound/total[, DRAM: bound/total]", empty without PPE.
 +// The kernel walks the whole flow table to produce it (about 0.2s of CPU), so
 +// it is read at most every 15s and the polls in between keep the last text.
@@ -1137,20 +1073,11 @@ index 3a2d2f1..a2899ef 100644
 +			want('temperature') ? L.resolveDefault(loadTemperatures(), []) : skip([]),
 +			want('arch') ? once('cores', readCpuCores, null) : skip(null),
 +			want('version') ? once('build', readBuildVersion, '') : skip(''),
-+			want('ppe') ? readPpeSummary() : skip(''),
-+			want('cpu') ? readCpuUsage().then(function(usage) {
-+				// No usage without a previous sample: the page loads this box again once the samples are far enough apart
-+				if (cpuNeedsSecondSample) {
-+					cpuNeedsSecondSample = false;
-+					self.refreshAfter = CPU_SAMPLE_MIN_GAP + 100;
-+				}
-+
-+				return usage;
-+			}) : skip(null)
++			want('ppe') ? readPpeSummary() : skip('')
  		]);
  	},
  
-@@ -42,7 +208,12 @@ return baseclass.extend({
+@@ -42,7 +152,11 @@ return baseclass.extend({
  		var boardinfo   = data[0],
  		    systeminfo  = data[1],
  		    luciversion = data[2],
@@ -1159,12 +1086,11 @@ index 3a2d2f1..a2899ef 100644
 +		    temps       = data[5],
 +		    cores       = data[6],
 +		    build       = data[7],
-+		    ppe         = data[8],
-+		    cpuusage    = data[9];
++		    ppe         = data[8];
  
  		luciversion = luciversion.branch + ' ' + luciversion.revision;
  
-@@ -65,12 +236,13 @@ return baseclass.extend({
+@@ -65,7 +179,7 @@ return baseclass.extend({
  		var fields = [
  			_('Hostname'),         boardinfo.hostname,
  			_('Model'),            boardinfo.model,
@@ -1173,18 +1099,12 @@ index 3a2d2f1..a2899ef 100644
  			_('Target Platform'),  (L.isObject(boardinfo.release) ? boardinfo.release.target : ''),
  			_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),
  			_('Kernel Version'),   boardinfo.kernel,
- 			_('Local Time'),       datestr,
- 			_('Uptime'),           systeminfo.uptime ? '%t'.format(systeminfo.uptime) : null,
-+			_('CPU usage'),        (cpuusage != null) ? '%d%%'.format(Math.round(cpuusage)) : null,
- 			_('Load Average'),     Array.isArray(systeminfo.load) ? '%.2f, %.2f, %.2f'.format(
- 				systeminfo.load[0] / 65535.0,
- 				systeminfo.load[1] / 65535.0,
-@@ -78,10 +250,34 @@ return baseclass.extend({
+@@ -78,10 +192,34 @@ return baseclass.extend({
  			) : null
  		];
  
 +		// Row ids, in the order of `fields`; the overview settings use them to hide rows
-+		var ids = [ 'hostname', 'model', 'arch', 'platform', 'firmware', 'kernel', 'time', 'uptime', 'cpu', 'load' ];
++		var ids = [ 'hostname', 'model', 'arch', 'platform', 'firmware', 'kernel', 'time', 'uptime', 'load' ];
 +
 +		var temperature = [ [ 'CPU', temps[0] ], [ 'PON', temps[1] ] ].filter(function(item) {
 +			return typeof(item[1]) == 'number';
@@ -2124,10 +2044,10 @@ index 950104c..0000000
 -	}
 -});
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-index e9379ef..1149ee0 100644
+index e9379ef..e784579 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-@@ -4,112 +4,410 @@
+@@ -4,112 +4,409 @@
  'require poll';
  'require fs';
  'require network';
@@ -2169,7 +2089,6 @@ index e9379ef..1149ee0 100644
 +			{ id: 'kernel',      label: _('Kernel Version') },
 +			{ id: 'time',        label: _('Local Time') },
 +			{ id: 'uptime',      label: _('Uptime') },
-+			{ id: 'cpu',         label: _('CPU usage') },
 +			{ id: 'load',        label: _('Load Average') },
 +			{ id: 'temperature', label: _('Temperature') },
 +			{ id: 'ppe',         label: _('PPE flow table') },
@@ -2610,7 +2529,7 @@ index e9379ef..1149ee0 100644
  
  		for (var i = 0; i < includes.length; i++) {
  			var title = null;
-@@ -122,38 +420,48 @@ return view.extend({
+@@ -122,38 +419,48 @@ return view.extend({
  						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
  					});
  
@@ -2748,10 +2667,10 @@ index 0000000..7979bc8
 +	}
 +' "$entries" 2>/dev/null
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 2e4850f..6737a1a 100644
+index 2e4850f..c7cb44a 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-@@ -2,20 +2,35 @@
+@@ -2,20 +2,34 @@
  	"luci-mod-status-index": {
  		"description": "Grant access to main status display",
  		"read": {
@@ -2760,7 +2679,6 @@ index 2e4850f..6737a1a 100644
  				"/etc/board.json": [ "read" ],
 +				"/etc/openwrt_release": [ "read" ],
 +				"/proc/cpuinfo": [ "read" ],
-+				"/proc/stat": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/type": [ "read" ],
 +				"/sys/class/thermal/thermal_zone*/temp": [ "read" ],
 +				"/sys/devices/virtual/thermal/thermal_zone*/type": [ "read" ],
@@ -2789,7 +2707,7 @@ index 2e4850f..6737a1a 100644
  		}
  	},
  
-@@ -44,15 +59,6 @@
+@@ -44,15 +58,6 @@
  		}
  	},
  
@@ -2805,7 +2723,7 @@ index 2e4850f..6737a1a 100644
  	"luci-mod-status-index-ports": {
  		"description": "Grant access to port status display",
  		"read": {
-@@ -60,20 +66,5 @@
+@@ -60,20 +65,5 @@
  				"luci": [ "getBuiltinEthernetPorts" ]
  			}
  		}
