@@ -117,10 +117,10 @@ index a3751aa..de022bd 100644
 +msgid "Unable to stage the display settings: %s"
 +msgstr "无法暂存显示设置：%s"
 diff --git a/modules/luci-base/root/usr/share/rpcd/ucode/luci b/modules/luci-base/root/usr/share/rpcd/ucode/luci
-index f5ad82c..d270bbd 100644
+index 98457c3..3b5708e 100644
 --- a/modules/luci-base/root/usr/share/rpcd/ucode/luci
 +++ b/modules/luci-base/root/usr/share/rpcd/ucode/luci
-@@ -686,6 +686,26 @@ const methods = {
+@@ -690,6 +690,26 @@ const methods = {
  
  			return { result: dev_stats };
  		}
