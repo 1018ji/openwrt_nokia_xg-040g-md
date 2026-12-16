@@ -114,6 +114,15 @@ Loading
  starts is skipped when the last load is under 2s old, so the first load is
  not repeated.
 
+Translations cache
+ admin/translations is a blocking script in <head> and takes about 235ms to
+ produce on this device; LuCI answers it with Cache-Control: no-cache, so
+ every page load paid for it. It is now sent with max-age=86400, and the
+ bootstrap header asks for it as translations/<lang>?v=<luci version>-<mtime of
+ the package database>, the same suffix luci.js uses. The URL changes with a
+ new firmware and with any package install (a language package included), so
+ the cache cannot serve an old catalog; the language is part of the path.
+
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
 index c7f4577..436e4c6 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
@@ -350,6 +359,20 @@ index 98457c3..3b5708e 100644
 +		}
  	}
  };
+ 
+diff --git a/modules/luci-base/ucode/controller/admin/index.uc b/modules/luci-base/ucode/controller/admin/index.uc
+index d433e11..24a696e 100644
+--- a/modules/luci-base/ucode/controller/admin/index.uc
++++ b/modules/luci-base/ucode/controller/admin/index.uc
+@@ -127,6 +127,9 @@ return {
+ 			change_catalog(reqlang);
+ 		}
+ 
++		/* the URL carries ?v=<luci version>-<package db time>, so it changes
++		 * when the firmware or a language package does */
++		http.header('Cache-Control', 'public, max-age=86400');
+ 		http.prepare_content('application/javascript; charset=UTF-8');
+ 		http.write('window.TR={');
  
 diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
 index 682f87f..efffec6 100644
@@ -2744,3 +2767,16 @@ index 2e4850f..c7cb44a 100644
 -		}
  	}
  }
+diff --git a/themes/luci-theme-bootstrap/ucode/template/themes/bootstrap/header.ut b/themes/luci-theme-bootstrap/ucode/template/themes/bootstrap/header.ut
+index e23892b..06616f4 100644
+--- a/themes/luci-theme-bootstrap/ucode/template/themes/bootstrap/header.ut
++++ b/themes/luci-theme-bootstrap/ucode/template/themes/bootstrap/header.ut
+@@ -41,7 +41,7 @@
+ 		{% if (css): %}
+ 		<style title="text/css">{{ css }}</style>
+ 		{% endif %}
+-		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}"></script>
++		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}?v={# PKG_VERSION #}-{{ pkgs_update_time }}"></script>
+ 		<script src="{{ resource }}/cbi.js"></script>
+ 	</head>
+ 
