@@ -49,8 +49,12 @@ put package/network/config/firewall4/patches  "$sonic"/firewall/firewall4/001-so
 owrt_git add -A
 owrt_git commit -q -m "fullcone: import openwrt-sonic-fullcone $SONIC_FULLCONE_COMMIT"
 
-# 4: feeds, all pinned (replaces the floating default list)
-feed() { echo "src-git $1 $2^$3"; }
+# 4: fetch pinned feeds so their patches can be applied before indexing them
+mkdir -p "$dest/feeds"
+feed() {
+	fetch "$2" "$3" "$dest/feeds/$1"
+	printf 'src-git %s %s^%s\n' "$1" "$2" "$3"
+}
 {
 	feed packages       https://github.com/openwrt/packages.git             "$PACKAGES_FEED_COMMIT"
 	feed luci           https://github.com/openwrt/luci.git                 "$LUCI_FEED_COMMIT"
@@ -59,6 +63,7 @@ feed() { echo "src-git $1 $2^$3"; }
 	feed video          https://github.com/openwrt/video.git                "$VIDEO_FEED_COMMIT"
 	feed pon_drivers    https://github.com/pbs05/openwrt-pon-drivers.git    "$PON_DRIVERS_COMMIT"
 	feed pon_userspace  https://github.com/pbs05/openwrt-pon-userspace.git  "$PON_USERSPACE_COMMIT"
-} > "$dest/feeds.conf.default"
+} > "$tmp/feeds.conf.default"
+cp -f "$tmp/feeds.conf.default" "$dest/feeds.conf.default"
 
-echo "prepared $dest: openwrt ${UPSTREAM_COMMIT:0:10} + ${#patches[@]} patches + fullcone ${SONIC_FULLCONE_COMMIT:0:7}"
+echo "prepared $dest: openwrt ${UPSTREAM_COMMIT:0:10} + ${#patches[@]} patches + fullcone ${SONIC_FULLCONE_COMMIT:0:7} + pinned feeds"

@@ -1,6 +1,6 @@
 name: Build Nokia XG-040G-MD
 
-run-name: Build XG-040G-MD (release=${{ inputs.release }}, cache=${{ inputs.cache }})
+run-name: Build XG-040G-MD (release=${{ inputs.release }})
 
 on:
   workflow_dispatch:
@@ -9,11 +9,6 @@ on:
         description: Publish a GitHub release
         required: true
         default: false
-        type: boolean
-      cache:
-        description: Use build cache
-        required: true
-        default: true
         type: boolean
 
 permissions:
@@ -32,30 +27,14 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.ver.outputs.version }}
-    env:
-      # Cache layers, each keyed only on what it depends on, so changing patches/ or
-      # config/ keeps both. The firmware itself (kernel, packages, Rust) is rebuilt every run.
-      #   dl         source tarballs, Rust LLVM  <- versions.lock, the packages feed patch, fetch-rust-llvm.sh
-      #   toolchain  host tools + gcc/libc   <- UPSTREAM_COMMIT
-      DL_PATHS: openwrt/dl
-      TOOLCHAIN_PATHS: |
-        openwrt/staging_dir/host
-        openwrt/staging_dir/toolchain-*
-        openwrt/build_dir/host
-        openwrt/build_dir/toolchain-*
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compute version (r<run number>-<commit date>-<commit>) and cache keys
+      - name: Compute version (r<run number>-<commit date>-<commit>)
         id: ver
         run: |
-          . ./versions.lock
-          {
-            # run number of the Actions list (#23 ...), date of the commit in Beijing time
-            echo "version=r${GITHUB_RUN_NUMBER}-$(TZ=Asia/Shanghai git log -1 --date=format-local:%Y%m%d --format=%cd)-${GITHUB_SHA::7}"
-            echo "k_dl=dl-$(cat versions.lock feed-patches/packages/*.patch scripts/fetch-rust-llvm.sh | sha256sum | cut -c1-16)"
-            echo "k_toolchain=toolchain-${UPSTREAM_COMMIT:0:12}"
-          } >> "$GITHUB_OUTPUT"
+          # run number of the Actions list (#23 ...), date of the commit in Beijing time
+          echo "version=r${GITHUB_RUN_NUMBER}-$(TZ=Asia/Shanghai git log -1 --date=format-local:%Y%m%d --format=%cd)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Free build space
         run: |
@@ -78,34 +57,14 @@ jobs:
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
             uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
 
-      - name: Prepare source (pinned upstream + patches + feeds list)
+      - name: Prepare source (pinned upstream, patches and feeds)
         run: scripts/prepare.sh "$GITHUB_WORKSPACE/openwrt"
 
-      # --- restore caches (an exact-key miss falls back to the newest older one) ---
-      - name: Restore dl
-        id: c-dl
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.DL_PATHS }}
-          key: ${{ steps.ver.outputs.k_dl }}
-          restore-keys: dl-
-
-      - name: Restore toolchain
-        id: c-tc
-        if: inputs.cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ steps.ver.outputs.k_toolchain }}
-          restore-keys: toolchain-
-
-      # --- configure and build, saving each layer as soon as it exists ---
-      - name: Install feeds (applying feed patches in between)
+      - name: Patch, index and install feeds
         working-directory: openwrt
         run: |
-          ./scripts/feeds update -a
           ../scripts/apply-feed-patches.sh feeds
+          ./scripts/feeds update -i -a
           ./scripts/feeds install -a
 
       - name: Configure
@@ -129,32 +88,11 @@ jobs:
 
       - name: Download sources
         working-directory: openwrt
-        # rust is only a host build dependency, so `make download` does not fetch it
-        run: |
-          make download -j"$(nproc)"
-          make package/feeds/packages/rust/download
-
-      # Rust's CI deletes old LLVM builds: fetch it now, so a missing file fails here and not after the toolchain
-      - name: Fetch Rust's prebuilt LLVM
-        run: scripts/fetch-rust-llvm.sh openwrt
-
-      - name: Save dl
-        if: always() && inputs.cache && steps.c-dl.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.DL_PATHS }}
-          key: ${{ steps.ver.outputs.k_dl }}
+        run: make download -j"$(nproc)"
 
       - name: Build host tools and toolchain
         working-directory: openwrt
         run: make tools/install toolchain/install -j"$(nproc)" || make tools/install toolchain/install -j1 V=s
-
-      - name: Save toolchain
-        if: inputs.cache && steps.c-tc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ steps.ver.outputs.k_toolchain }}
 
       - name: Build
         working-directory: openwrt

@@ -4,13 +4,12 @@ Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形
 
 | 路径 | 说明 |
 | --- | --- |
-| `versions.lock` | **所有**固定的外部提交（OpenWrt、fullcone、feeds），升级时只改这个文件 |
+| `versions.lock` | **所有**固定的外部提交（OpenWrt、fullcone、feeds），在这里更新提交 ID |
 | `patches/` | 打到 OpenWrt 上的 `git am` 补丁系列：xPON 内核补丁、设备（DTS + 板级）、libnftnl 编译修复、连接数上限、procd 看门狗超时、启动日志清理（overlayfs xino、gpio-button-hotplug 内核污染提示）、去掉 airoha_fan 脚本、`/etc/openwrt_release` 新增 `DISTRIB_BUILD`，最后是首次启动默认值 |
-| `feed-patches/<feed>/` | 打到各 feed 上的补丁，在 `feeds update` 之后应用：luci（状态页及其显示设置、去掉 iwinfo、精简菜单、防火墙页的 fullcone 选项）、packages（Rust 使用预编译 LLVM）、pon_userspace（ip-tiny） |
+| `feed-patches/<feed>/` | 在生成索引前应用的 feed 补丁，包括 luci（状态页及其显示设置、去掉 iwinfo、精简菜单、防火墙页的 fullcone 选项）和 pon_userspace（ip-tiny、使用 OpenWrt 的 Rust 工具链） |
 | `config/xg-040g-md.config` | `make defconfig` 的种子配置，按主题分组 |
-| `scripts/prepare.sh` | 按固定版本组装 `./openwrt`：上游、补丁、fullcone 文件、feeds 列表 |
+| `scripts/prepare.sh` | 按固定版本组装 `./openwrt`，检出上游和各 feed，并应用 OpenWrt 补丁及导入 fullcone 文件 |
 | `scripts/apply-feed-patches.sh` | 把每个 `feed-patches/<feed>` 应用到 `<feeds-dir>/<feed>`，可重复运行 |
-| `scripts/fetch-rust-llvm.sh` | 在工作流最开始下载 Rust 的预编译 LLVM，文件没了就在这里立即失败 |
 | `scripts/release-notes.sh` | 生成 release 说明：列出自上一个 release 以来的提交，并附完整对比链接 |
 | `.github/workflows/build.yml` | 手动构建，可选发布 |
 
@@ -19,8 +18,8 @@ Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形
 ```sh
 scripts/prepare.sh                           # -> ./openwrt
 cd openwrt
-./scripts/feeds update -a
-../scripts/apply-feed-patches.sh feeds       # luci、packages、pon_userspace 三个 feed 的补丁
+../scripts/apply-feed-patches.sh feeds       # luci、pon_userspace 两个 feed 的补丁
+./scripts/feeds update -i -a                  # 对已检出的 feeds 生成索引
 ./scripts/feeds install -a
 cp ../config/xg-040g-md.config .config && make defconfig
 make download -j$(nproc) && make -j$(nproc)
@@ -32,26 +31,20 @@ make download -j$(nproc) && make -j$(nproc)
 工作流只能手动运行：*Actions → Build Nokia XG-040G-MD → Run workflow*。
 
 - **release**：开启时发布一个 release，标签为 `r<运行序号>-<提交日期>-<短提交号>`（如 `r24-20261202-26763f9`，运行序号就是 Actions 列表里的 `#24`，提交日期按北京时间）（保留最近 5 个），说明里列出自上一个 release 以来的提交；关闭时只构建，镜像在这次运行的 *Artifacts* 里（保留 14 天）。
-- **cache**（默认开启）：分层缓存，所以只有第一次运行慢。
 
-  | 层 | 内容 | key 取决于 |
-  | --- | --- | --- |
-  | dl | 源码包、Rust 预编译 LLVM | `versions.lock`、packages feed 补丁、`fetch-rust-llvm.sh` |
-  | toolchain | 主机工具、gcc/libc | `UPSTREAM_COMMIT` |
-
-  改动 `patches/` 或 `config/` 不会让这两层失效。key 完全匹配不到时，回退到该层最新的旧缓存。固件本身编译出来的东西不缓存（没有 ccache）：内核、软件包和 Rust 每次都重新构建。每一层一生成就立即保存，所以构建失败时 toolchain 仍然保留。
+每次运行都重新下载源码，完整构建主机工具、交叉工具链和固件。
 
 只发布 `.itb` 镜像（sysupgrade 和 recovery），命名为 `xg-040g-md-<version>-sysupgrade.itb` 和 `xg-040g-md-<version>-recovery.itb`，每个附带一个 `<名称>.itb.sha256`。
 
 ## 升级基础版本
 
 1. 修改 `versions.lock` 里的提交。
-2. 运行 `scripts/prepare.sh`。如果某个补丁应用失败，在 `./openwrt` 里修好后重新导出：`. versions.lock && git -C openwrt format-patch -N -o patches "$UPSTREAM_COMMIT"..HEAD`（最上面的导入提交由脚本重新生成，导出时不要带上）。feed 补丁由 `scripts/apply-feed-patches.sh` 在 `feeds update` 之后应用并检查。
+2. 运行 `scripts/prepare.sh`。如果某个补丁应用失败，在 `./openwrt` 里修好后重新导出：`. versions.lock && git -C openwrt format-patch -N -o patches "$UPSTREAM_COMMIT"..HEAD`（最上面的导入提交由脚本重新生成，导出时不要带上）。用 `scripts/apply-feed-patches.sh` 应用并检查 feed 补丁，再运行 `feeds update -i -a` 生成索引。
 
 ## 与官方 OpenWrt 的差异
 
 - **xPON**：移植自 PonWrt 的内核补丁，加上 `pon_drivers` / `pon_userspace` 两个 feed。`airoha-pond` 依赖 `ip-tiny` 而不是 `ip-full`（它只执行 `ip link set up/down`）。
-- **Rust 工具链**（`airoha-ponctl` 和 `airoha-pond` 需要）使用 Rust CI 的预编译 LLVM，不自己编译 LLVM，因为那是最耗时的部分（`feed-patches/packages`）。Rust 的 CI 会删除旧的 LLVM 构建，这也是 OpenWrt 关掉它的原因；`scripts/fetch-rust-llvm.sh` 在源码下载完之后立即获取这个文件，文件没了就在几分钟内失败。到那时去掉这个 feed 补丁和这个脚本，改回从源码编译 LLVM。
+- `airoha-ponctl` 和 `airoha-pond` 使用 OpenWrt 的 **Rust 工具链**。CI 通过 `make download` 下载 `tools/rust` 选定的官方预编译主机工具，构建时再为目标设备编译 Rust 标准库。
 - **全锥形 NAT**（Fullcone）来自 [openwrt-sonic-fullcone](https://github.com/mufeng05/openwrt-sonic-fullcone)，对每个开启了 masquerade 的区域生效（`defaults.fullcone`、区域的 `fullcone`、可选的 `fullcone_proto`）。它会修改 `nf_nat_core`，请在设备上连同 PPE 卸载一起验证。防火墙页面也有对应的选项（全局开关、按区域开关、协议；含中文），来自 `feed-patches/luci/0003`。
 - **连接数上限** `nf_conntrack_max=65536`（512 MB 内存下自动大小约为 16k）。
 - **看门狗超时** procd 使用 24 秒（默认 30 秒）。Airoha 看门狗最大只到 28 秒，所以 30 秒会被拒绝（`WDT failed to set timeout 30s`），procd 再回退到驱动的 24 秒；现在直接请求 24 秒。
