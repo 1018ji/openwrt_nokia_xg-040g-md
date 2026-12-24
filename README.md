@@ -6,7 +6,7 @@ Nokia XG-040G-MD（UBI 分区布局），带 xPON 支持，以补丁系列的形
 | --- | --- |
 | `versions.lock` | **所有**固定的外部提交（OpenWrt、fullcone、feeds），在这里更新提交 ID |
 | `patches/` | 打到 OpenWrt 上的 `git am` 补丁系列：xPON 内核补丁、设备（DTS + 板级）、libnftnl 编译修复、连接数上限、procd 看门狗超时、启动日志清理（overlayfs xino、gpio-button-hotplug 内核污染提示）、去掉 airoha_fan 脚本、`/etc/openwrt_release` 新增 `DISTRIB_BUILD`，最后是首次启动默认值 |
-| `feed-patches/<feed>/` | 在生成索引前应用的 feed 补丁，包括 luci（状态页及其显示设置、去掉 iwinfo、精简菜单、防火墙页的 fullcone 选项）和 pon_userspace（ip-tiny、使用 OpenWrt 的 Rust 工具链） |
+| `feed-patches/<feed>/` | 在生成索引前应用的 feed 补丁，包括 luci（状态页及其显示设置、去掉 iwinfo、精简菜单、防火墙页的 fullcone 选项）和 pon_userspace（ip-tiny、使用 OpenWrt 的 Rust 工具链、接入首页光模块显示设置） |
 | `config/xg-040g-md.config` | `make defconfig` 的种子配置，按主题分组 |
 | `scripts/prepare.sh` | 按固定版本组装 `./openwrt`，检出上游和各 feed，并应用 OpenWrt 补丁及导入 fullcone 文件 |
 | `scripts/apply-feed-patches.sh` | 把每个 `feed-patches/<feed>` 应用到 `<feeds-dir>/<feed>`，可重复运行 |
@@ -49,14 +49,14 @@ make download -j$(nproc) && make -j$(nproc)
 - **连接数上限** `nf_conntrack_max=65536`（512 MB 内存下自动大小约为 16k）。
 - **看门狗超时** procd 使用 24 秒（默认 30 秒）。Airoha 看门狗最大只到 28 秒，所以 30 秒会被拒绝（`WDT failed to set timeout 30s`），procd 再回退到驱动的 24 秒；现在直接请求 24 秒。
 - **启动日志清理**：overlayfs 不再自动使用 xino（下层 squashfs 没有 UUID，每次开机都会提示 `null uuid detected`，实际行为不变）；`gpio-button-hotplug` 声明为树内模块（不再打 `loading out-of-tree module taints kernel`）。
-- **首页显示设置**（`feed-patches/luci/0004`）：页面标题「状态」右侧有一个绿色的「设置」按钮（不放在页头，因为手机上页头的小标签太小又会竖着叠起来），点开选择首页显示什么：系统、内存、存储的每一行，端口状态整个面板，网络面板的「网络信息」（IPv4/IPv6 上游两张卡片）和「活动连接」「在线用户」「总上传带宽」「总下载带宽」各自独立，DHCP 租约的 DHCPv4 标题、DHCPv4 表格、DHCPv6 标题、DHCPv6 表格、自生成 IPv6 地址（RFC 9686）的标题和表格各自独立（旧版本里的 `network`、`dhcp.dhcp4`、`dhcp.dhcp6` 隐藏项不再生效）。面板的组头勾选框按细项状态显示全选、半选或空。在弹窗里点「保存」后，先暂存为“未保存的配置”，再“保存并应用”才永久生效；点「关闭」或按 Esc 则放弃这次修改。设置保存在 `/etc/config/overview`（刷机升级时保留），只记录被隐藏的项，所以以后新增的行默认显示。
+- **首页显示设置**（`feed-patches/luci/0004`）：页面标题「状态」右侧有一个绿色的「设置」按钮（不放在页头，因为手机上页头的小标签太小又会竖着叠起来），点开选择首页显示什么：系统、内存、存储的每一行，光模块的线路模式、线路状态、ONU 状态、接收光功率、发射光功率和光前端温度，端口状态整个面板，网络面板的「网络信息」（IPv4/IPv6 上游两张卡片）和「活动连接」「在线用户」「总上传带宽」「总下载带宽」各自独立，DHCP 租约的 DHCPv4 标题、DHCPv4 表格、DHCPv6 标题、DHCPv6 表格、自生成 IPv6 地址（RFC 9686）的标题和表格各自独立（旧版本里的 `network`、`dhcp.dhcp4`、`dhcp.dhcp6` 隐藏项不再生效）。面板的组头勾选框按细项状态显示全选、半选或空。在弹窗里点「保存」后，先暂存为“未保存的配置”，再“保存并应用”才永久生效；点「关闭」或按 Esc 则放弃这次修改。设置保存在 `/etc/config/overview`（刷机升级时保留），只记录被隐藏的项，所以以后新增的行默认显示。
 - **状态页**（`feed-patches/luci`）：
   - 每条 DHCPv4 租约的主机名旁有一个可编辑的名称（铅笔图标），按 MAC 保存在 `/etc/config/device_aliases`，刷机升级时保留。只改变页面显示，DNS 和 DHCP 地址分配不受影响，DHCPv6 保持上游行为。保存只会让页头的“未保存的配置”提示亮起，由常规的“保存并应用”生效。
   - 系统面板：*温度*（`CPU: x °C, PON: y °C`）和带核数的*架构*（`ARMv8 Processor rev 4 x 4`），和 *PPE 流表*（`PPE0: 已绑定/总数, PPE1: 已绑定/总数[, DRAM: ...]`，由 `/usr/libexec/luci-ppe-summary` 读 `/sys/kernel/debug/ppe/entries`，内核遍历流表要约 0.2 秒，所以最多每 15 秒读一次，其间的轮询沿用上次的值），来自 `feed-patches/luci/0004`。读不到的值不显示。
   - 系统面板的*编译版本*（`r24-20261202-26763f9`，与 release 标签一致），排在 *PPE 流表* 下面。它来自 `/etc/openwrt_release` 的 `DISTRIB_BUILD`（`patches/0011`，工作流在构建时通过 `CONFIG_VERSION_BUILD` 写入，`DISTRIB_RELEASE` 和“固件版本”不受影响）。本地构建默认没有这个值，这一行就不显示。和其他行一样可以在首页「设置」里隐藏。
   - DHCPv4 租约表去掉了 DUID 和 IAID 两列（`feed-patches/luci/0004`）；DHCPv6 租约表保持不变。“预留 IP”按租约数据匹配，不受影响。
   - 网络面板的表格在「活动连接」下面多了三行（`feed-patches/luci/0004`，来自 zWRT）：*在线用户*（`br-lan` 上已解析的 ARP 条目数，新增的 rpcd 方法 `luci.getOnlineUsers`）、*总上传带宽* 和 *总下载带宽*（WAN 物理设备的实时速率：顺着 PPPoE 和 VLAN 往下找，`pppoe-wan` 在 `pon0.10` 上就统计 `pon0`；进度条的容量取链路速度，设备不上报时按 10 Gbps 算）。速率读 `/sys/class/net/<设备>/statistics` 的两次采样，上一次轮询是第一个样本，首次加载没有速率（显示 `?`），约 0.6 秒后自动再取一次，间隔不足 0.5 秒时沿用上一次的值，计数器回退时这一轮显示 `?`。三行可以在首页「设置」里分别隐藏。
-  - 加载速度（`feed-patches/luci/0004`）：页面不再等所有面板都取完数据才显示，每个面板各自取数、各自填入，数据到之前，系统、内存、存储、网络四个面板先显示各行的 `?`（进度条行显示空进度条），页面高度基本固定，不会因为面板陆续出现而跳动，慢的（如执行 `ponctl` 读 PON 温度）不会拖住其他面板；首页「设置」里隐藏的项不再请求数据——主机名、型号、内核版本、架构、LuCI 版本、核数、编译版本、连接数上限这些页面打开期间不会变的值只读一次，系统、内存、存储三个面板每次轮询共用一次 `system info` 请求；整个面板隐藏就完全不加载，隐藏的行（温度、PPE 流表、核数、编译版本、本地时间、网络信息、活动连接、在线用户、两个带宽行、存储各行）跳过各自的请求，重新打开时立即加载（DHCP 面板只能整体跳过）。
+  - 加载速度（`feed-patches/luci/0004`）：页面不再等所有面板都取完数据才显示，每个面板各自取数、各自填入，数据到之前，系统、内存、存储、网络四个面板先显示各行的 `?`（进度条行显示空进度条），页面高度基本固定，不会因为面板陆续出现而跳动，慢的（如执行 `ponctl` 读 PON 温度）不会拖住其他面板；首页「设置」里隐藏的项不再请求数据——主机名、型号、内核版本、架构、LuCI 版本、核数、编译版本、连接数上限这些页面打开期间不会变的值只读一次，系统、内存、存储三个面板每次轮询共用一次 `system info` 请求；整个面板隐藏就完全不加载，隐藏的行（温度、PPE 流表、核数、编译版本、本地时间、网络信息、活动连接、在线用户、两个带宽行、存储各行）跳过各自的请求，重新打开时立即加载（DHCP 和光模块各自共用一次数据请求，所有细项都隐藏时才跳过）。
   - 翻译缓存（`feed-patches/luci/0004`）：`admin/translations` 是 `<head>` 里阻塞渲染的脚本，在这台设备上生成一次要约 235 毫秒，LuCI 默认回 `Cache-Control: no-cache`，每次打开页面都要重新生成。现在改为 `max-age=86400`，bootstrap 主题的页头请求 `translations/<语言>?v=<LuCI 版本>-<软件包数据库修改时间>`（和 `luci.js` 的后缀一样），所以刷新固件或安装任何软件包（包括语言包）后 URL 会变，缓存不会拿到旧的翻译。
   - 首页去掉了 DSL 和无线两个面板（`feed-patches/luci/0004` 删除 `50_dsl.js`、`60_wifi.js` 及它们的权限组）：这台设备两者都没有，它们每次轮询还要多发请求。要启用无线时，把 `feed-patches/luci/0001` 去掉的依赖和这两个文件一起加回来。
   - 去掉了“系统 > 插件”和“网络 > 网络诊断”两个菜单。

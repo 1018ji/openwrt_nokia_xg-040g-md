@@ -1,0 +1,39 @@
+luci-app-pon: identify optical module rows for overview settings
+
+Use stable row IDs so the status overview can hide each optical metric
+and line status row independently.
+
+diff --git a/luci-app-pon/htdocs/luci-static/resources/view/status/include/26_pon.js b/luci-app-pon/htdocs/luci-static/resources/view/status/include/26_pon.js
+index 85ed184..b5e9bac 100644
+--- a/luci-app-pon/htdocs/luci-static/resources/view/status/include/26_pon.js
++++ b/luci-app-pon/htdocs/luci-static/resources/view/status/include/26_pon.js
+@@ -109,8 +109,8 @@ return baseclass.extend({
+ 		usable.forEach(function(item) {
+ 			var frontend = item.frontend;
+
+-			function addRow(text, value) {
+-				table.appendChild(E('tr', { 'class': 'tr' }, [
++			function addRow(id, text, value) {
++				table.appendChild(E('tr', { 'class': 'tr', 'data-row': id }, [
+ 					E('td', { 'class': 'td left', 'width': '33%' }, [
+ 						multi ? '%s — %s'.format(item.section['.name'], text) : text
+ 					]),
+@@ -118,12 +118,12 @@ return baseclass.extend({
+ 				]));
+ 			}
+
+-			addRow(_('Line mode'), lineModeLabel(item));
+-			addRow(_('Line state'), displayLifecycle(item.line.lifecycle));
+-			addRow(_('ONU state'), displayOnuState(item.registration.onu_state));
+-			addRow(_('Receive optical power'), displayMetric(frontend, 'rx_power_dbm', 'dBm'));
+-			addRow(_('Transmit optical power'), displayMetric(frontend, 'tx_power_dbm', 'dBm'));
+-			addRow(_('Optical frontend temperature'), displayMetric(frontend, 'temperature_celsius', '°C'));
++			addRow('mode', _('Line mode'), lineModeLabel(item));
++			addRow('line_state', _('Line state'), displayLifecycle(item.line.lifecycle));
++			addRow('onu_state', _('ONU state'), displayOnuState(item.registration.onu_state));
++			addRow('rx_power', _('Receive optical power'), displayMetric(frontend, 'rx_power_dbm', 'dBm'));
++			addRow('tx_power', _('Transmit optical power'), displayMetric(frontend, 'tx_power_dbm', 'dBm'));
++			addRow('temperature', _('Optical frontend temperature'), displayMetric(frontend, 'temperature_celsius', '°C'));
+ 		});
+
+ 		return table;

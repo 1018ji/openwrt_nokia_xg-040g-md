@@ -38,12 +38,13 @@ System box
 Display settings
  A green "Settings" button on the right of the "Status" title (not in the
  header, where the indicators are small and stack up on a phone) opens a
- dialog with a checkbox tree. Each box (System, Memory, Storage, Ports,
- Network, DHCP Leases) has a header checkbox that is ticked when everything
- under it is shown, empty when nothing is, and half ticked otherwise;
- clicking it switches the whole box.
+ dialog with a checkbox tree. Each box has a header checkbox that is ticked
+ when everything under it is shown, empty when nothing is, and half ticked
+ otherwise. Clicking it switches the whole box.
   - System, Memory and Storage: every row on its own (Storage also has one
     switch for the other mounts, e.g. tmpfs (/tmp/.ujail)).
+  - Optical module: line mode, line state, ONU state, RX power, TX power
+    and optical frontend temperature, each on its own.
   - Ports: the box as a whole.
   - Network: "Network Information" (the IPv4 / IPv6 upstream cards), "Active
     Connections", "Online Users" and the two bandwidth rows, each on its own.
@@ -105,8 +106,8 @@ Loading
  read is tried again. System, Memory and Storage share one `system info` call
  per poll (tools/status-sysinfo.js; an answer under 500ms old is reused).
 
- The DHCP box is only skipped as a whole: its rows share one lease
- query.
+ The DHCP and Optical module boxes each share one query across their rows.
+ Their queries are skipped when all their rows are hidden.
 
  The first bandwidth sample does not block: the rows show ? and the box is
  loaded again 0.6s later, when the two samples are far enough apart for a
@@ -2394,10 +2395,10 @@ index b872f2c..0000000
 -	}
 -});
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-index e9379ef..e784579 100644
+index e9379ef..88df214 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-@@ -4,112 +4,409 @@
+@@ -4,112 +4,417 @@
  'require poll';
  'require fs';
  'require network';
@@ -2454,6 +2455,14 @@ index e9379ef..e784579 100644
 +			{ id: 'root', label: _('Disk space'), bar: true },
 +			{ id: 'tmp',  label: _('Temp space'), bar: true },
 +			{ id: 'mounts', label: _('Other mounts'), noplaceholder: true }
++		] },
++		{ key: 'pon', rows: [
++			{ id: 'mode', label: _('Line mode'), noplaceholder: true },
++			{ id: 'line_state', label: _('Line state'), noplaceholder: true },
++			{ id: 'onu_state', label: _('ONU state'), noplaceholder: true },
++			{ id: 'rx_power', label: _('Receive optical power'), noplaceholder: true },
++			{ id: 'tx_power', label: _('Transmit optical power'), noplaceholder: true },
++			{ id: 'temperature', label: _('Optical frontend temperature'), noplaceholder: true }
 +		] },
 +		{ key: 'ports' },
 +		{ key: 'network', rows: [
@@ -2879,7 +2888,7 @@ index e9379ef..e784579 100644
  
  		for (var i = 0; i < includes.length; i++) {
  			var title = null;
-@@ -122,38 +419,48 @@ return view.extend({
+@@ -122,38 +427,48 @@ return view.extend({
  						function(m, s, c) { return (s ? ' ' : '') + c.toUpperCase() })
  					});
  
