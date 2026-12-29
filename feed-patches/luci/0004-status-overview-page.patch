@@ -125,10 +125,10 @@ Translations cache
  the cache cannot serve an old catalog; the language is part of the path.
 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index c7f4577..436e4c6 100644
+index 2cf5705..331f4a0 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -1021,6 +1021,49 @@ msgstr "活动"
+@@ -1020,6 +1020,49 @@ msgstr "活动"
  msgid "Active Connections"
  msgstr "活动连接"
  
@@ -178,7 +178,7 @@ index c7f4577..436e4c6 100644
  #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/dhcp.js:48
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js:127
  msgid "Active DHCPv4 Leases"
-@@ -16579,3 +16622,151 @@ msgstr "…"
+@@ -16576,3 +16619,151 @@ msgstr "…"
  #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
  msgid "… and %d more."
  msgstr "… 及另外 %d 个。"
@@ -331,10 +331,10 @@ index c7f4577..436e4c6 100644
 +msgid "Build Version"
 +msgstr "编译版本"
 diff --git a/modules/luci-base/root/usr/share/rpcd/ucode/luci b/modules/luci-base/root/usr/share/rpcd/ucode/luci
-index 98457c3..3b5708e 100644
+index 8164de9..1859876 100644
 --- a/modules/luci-base/root/usr/share/rpcd/ucode/luci
 +++ b/modules/luci-base/root/usr/share/rpcd/ucode/luci
-@@ -690,6 +690,26 @@ const methods = {
+@@ -738,6 +738,26 @@ const methods = {
  
  			return { result: dev_stats };
  		}
@@ -1268,7 +1268,7 @@ index 60661f6..c9a2f76 100644
  				E('td', { 'class': 'td left' }, [
  					(fields[key].used != null) ? progressbar(fields[key].used, fields[key].size, true) : '?'
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
-index 9bff395..b9bee47 100644
+index 7dfecbf..2c725e3 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/30_network.js
 @@ -14,6 +14,164 @@ const callOdhcp6cStats = rpc.declare({
@@ -1521,7 +1521,7 @@ index 9bff395..b9bee47 100644
  		for (const wan_net of wan_nets)
  			netstatus.appendChild(renderbox(wan_net, false));
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
-index bada283..3bceb11 100644
+index 55d85c8..e25c1d0 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js
 @@ -5,6 +5,7 @@
@@ -3026,7 +3026,7 @@ index 0000000..7979bc8
 +	}
 +' "$entries" 2>/dev/null
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 2e4850f..c7cb44a 100644
+index 464834e..1d0eeaf 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -2,20 +2,34 @@
@@ -3083,7 +3083,7 @@ index 2e4850f..c7cb44a 100644
  		"description": "Grant access to port status display",
  		"read": {
 @@ -60,20 +65,5 @@
- 				"luci": [ "getBuiltinEthernetPorts" ]
+ 				"luci": [ "getBridgePortClients", "getBuiltinEthernetPorts" ]
  			}
  		}
 -	},
