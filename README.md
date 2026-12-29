@@ -79,6 +79,6 @@ make download -j$(nproc) && make -j$(nproc)
 - **USB 驱动**（usb-core、xhci、usb3、存储、文件系统、端口指示灯）。这个口只供电：`kmod-regulator-userspace-consumer` 保留，因为它让 5 V 电源保持开启；没有它，内核会在开机后不久把没人使用的稳压器关掉。
 - **内核**：符号表（`KALLSYMS`，解压后约 1 MB，所以 oops 回溯里只有原始地址；要调试崩溃时再打开）、`KERNEL_WERROR`、MPTCP、SRv6、io_uring、AIO、swap、core dump、fanotify、cgroups、net/user/time 命名空间、mqueue 以及组播路由（没有 IPTV）。`procd-ujail` 保留，它只需要 base、UTS、IPC 和 PID 命名空间。
 - **`airoha_fan` 开机脚本**：它只设置 Gemtek W1700K / XR1710G 上 nct7802 风扇控制器的转速曲线，这台设备没有风扇，脚本什么也不做（`patches/0010`）。
-- **用户空间**：Dropbear 的客户端、agent、远程转发和 FIDO 密钥，以及少数 busybox 小程序（brctl、swap、loop 和 cifs 挂载、netmsg）。
+- **用户空间**：`luci-app-package-manager`（选 `luci-light` 而不选 `luci`，去掉“系统 > 软件包”页面）、Dropbear 的客户端、agent、远程转发和 FIDO 密钥，以及少数 busybox 小程序（brctl、swap、loop 和 cifs 挂载、netmsg）。
 
 刷机有变砖的风险，请先备份原厂闪存。
